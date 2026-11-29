@@ -1823,6 +1823,16 @@ func (Webmail) SettingsSave(ctx context.Context, settings store.Settings) {
 	reqInfo := ctx.Value(requestInfoCtxKey).(requestInfo)
 	acc := reqInfo.Account
 
+	for i, s := range settings.FromAddresses {
+		s = strings.TrimSpace(s)
+		addr, err := parseAddress(s)
+		xcheckuserf(ctx, err, "parsing from address %q", s)
+		if ok, _ := mox.AllowMsgFrom(acc.Name, addr.Address); !ok {
+			xcheckuserf(ctx, errors.New("address not found in account"), "checking from address %q", s)
+		}
+		settings.FromAddresses[i] = s
+	}
+
 	settings.ID = 1
 	err := acc.DB.Update(ctx, &settings)
 	xcheckf(ctx, err, "save settings")
