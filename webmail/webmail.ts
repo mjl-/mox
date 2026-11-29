@@ -1162,6 +1162,7 @@ const cmdSettings = async () => {
 	let showHTML: HTMLInputElement
 	let showShortcuts: HTMLInputElement
 	let showHeaders: HTMLTextAreaElement
+	let fromAddresses: HTMLTextAreaElement
 
 	if (!accountSettings) {
 		throw new Error('No account settings fetched yet.')
@@ -1183,6 +1184,7 @@ const cmdSettings = async () => {
 					ShowHTML: showHTML.checked,
 					NoShowShortcuts: !showShortcuts.checked,
 					ShowHeaders: showHeaders.value.split('\n').map(s => s.trim()).filter(s => !!s),
+					FromAddresses: fromAddresses.value.split('\n').map(s => s.trim()).filter(s => !!s),
 				}
 				await withDisabled(fieldset, client.SettingsSave(accSet))
 				accountSettings = accSet
@@ -1197,6 +1199,16 @@ const cmdSettings = async () => {
 						style({width: '100%'}),
 						attr.rows(''+Math.max(3, 1+accountSettings.Signature.split('\n').length)),
 					),
+				),
+				dom.label(
+					style({margin: '1ex 0', display: 'block'}),
+					dom.div('Additional "From" addresses'),
+					fromAddresses=dom.textarea(
+						new String((accountSettings.FromAddresses || []).join('\n')),
+						style({width: '100%'}),
+						attr.rows(''+Math.max(3, 1+(accountSettings.FromAddresses || []).length)),
+					),
+					dom.div(style({fontStyle: 'italic'}), 'One address per line, for example "Jane <jane@example.org>". Offered as "From" address when composing. Useful for addresses at a catchall destination.'),
 				),
 				dom.label(
 					style({margin: '1ex 0', display: 'block'}),
@@ -1972,6 +1984,23 @@ const compose = (opts: ComposeOptions, listMailboxes: listMailboxes, setLocation
 		}
 		return o
 	})
+	// Addresses saved in the settings, typically for catchall destinations.
+	const sameEmail = (email: string, a: api.MessageAddress) => {
+		email = email.toLowerCase()
+		return email === (a.User+'@'+a.Domain.ASCII).toLowerCase() || email === (a.User+'@'+(a.Domain.Unicode || a.Domain.ASCII)).toLowerCase()
+	}
+	for (const s of (accountSettings.FromAddresses || [])) {
+		const t = s.match(/<([^<>]*)>\s*$/)
+		const email = (t ? t[1] : s).trim()
+		if (accountAddresses.find(a => a.User && sameEmail(email, a))) {
+			continue
+		}
+		const selected = !haveFrom && opts.from && opts.from.length === 1 && sameEmail(email, opts.from[0])
+		if (selected) {
+			haveFrom = true
+		}
+		fromOptions.push(dom.option(s, selected ? attr.selected('') : []))
+	}
 	if (!haveFrom && opts.from && opts.from.length === 1) {
 		const a = addressSelf(opts.from[0])
 		if (a) {

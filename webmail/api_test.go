@@ -275,6 +275,16 @@ func TestAPI(t *testing.T) {
 	pm = api.ParsedMessage(ctx, inboxText.ID)
 	tcompare(t, pm.ViewMode, store.ModeHTMLExt)
 
+	// SettingsSave
+	api.SettingsSave(ctx, store.Settings{FromAddresses: []string{" Sales <mjl+sales@mox.example> ", "mox@other.example"}})
+	settings := store.Settings{ID: 1}
+	err = acc.DB.Get(ctx, &settings)
+	tcheck(t, err, "get settings")
+	tcompare(t, settings.FromAddresses, []string{"Sales <mjl+sales@mox.example>", "mox@other.example"})
+	tneedError(t, func() { api.SettingsSave(ctx, store.Settings{FromAddresses: []string{"other@mox.example"}}) })   // Other account.
+	tneedError(t, func() { api.SettingsSave(ctx, store.Settings{FromAddresses: []string{"unknown@mox.example"}}) }) // Not in account.
+	tneedError(t, func() { api.SettingsSave(ctx, store.Settings{FromAddresses: []string{"not an address"}}) })
+
 	// MailboxDelete
 	api.MailboxDelete(ctx, testbox1.ID)
 	testa, err := bstore.QueryDB[store.Mailbox](ctx, acc.DB).FilterEqual("Name", "Test/A").Get()
