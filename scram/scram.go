@@ -95,8 +95,20 @@ func precisPassword(password string) string {
 }
 
 // SaltPassword returns a salted password.
+//
+// SCRAM prepares passwords with SASLprep ../rfc/5802:319, which normalizes with
+// NFKC ../rfc/4013:107 and removes zero width (non)joiners ../rfc/4013:102. PRECIS
+// OpaqueString uses NFC and allows the joiners in some contexts, so we also apply
+// those steps, or passwords with e.g. "²", "µ" or fullwidth letters won't match
+// clients that apply SASLprep.
 func SaltPassword(h func() hash.Hash, password string, salt []byte, iterations int) ([]byte, error) {
-	password = precisPassword(password)
+	password = strings.Map(func(r rune) rune {
+		if r == '\u200c' || r == '\u200d' {
+			return -1
+		}
+		return r
+	}, precisPassword(password))
+	password = norm.NFKC.String(password)
 	return pbkdf2.Key(h, password, salt, iterations, h().Size())
 }
 
