@@ -1,7 +1,9 @@
 package scram
 
 import (
+	"bytes"
 	"crypto/ed25519"
+	"crypto/pbkdf2"
 	cryptorand "crypto/rand"
 	"crypto/sha1"
 	"crypto/sha256"
@@ -164,6 +166,35 @@ func TestScramClient(t *testing.T) {
 	}
 	err = c.ServerFinal([]byte("v=6rriTRBi23WpRR/wtup+mMhUZUn/dB5nLTJRsjl95G4="))
 	tcheck(t, err, "ServerFinal")
+}
+
+func TestSaltPasswordSASLprep(t *testing.T) {
+	// SCRAM clients prepare the password with SASLprep, which applies NFKC, before
+	// salting it. ../rfc/5802:319 ../rfc/4013:107 A stored salted password must match
+	// the one such a client derives, also for passwords with compatibility
+	// characters.
+	salt := MakeRandom()
+	check := func(password, prepared string) {
+		t.Helper()
+		for _, h := range []func() hash.Hash{sha1.New, sha256.New} {
+			got, err := SaltPassword(h, password, salt, 4096)
+			tcheck(t, err, "saltpassword")
+			exp, err := pbkdf2.Key(h, prepared, salt, 4096, h().Size())
+			tcheck(t, err, "pbkdf2")
+			if !bytes.Equal(got, exp) {
+				t.Fatalf("salted password for %q does not match salted SASLprep form %q", password, prepared)
+			}
+		}
+	}
+	check("pencil", "pencil")
+	check("p\u00e9sswort12", "p\u00e9sswort12")                 // Precomposed, unchanged.
+	check("pe\u0301sswort12", "p\u00e9sswort12")                // Decomposed, composed by NFC and NFKC.
+	check("\uff21bcdefgh12", "Abcdefgh12")                      // Fullwidth A.
+	check("\ufb01nepassword", "finepassword")                   // fi ligature.
+	check("pass\u00a0word12", "pass word12")                    // Non-ASCII space.
+	check("pass\u00b2word12", "pass2word12")                    // Superscript two.
+	check("\u00b5password", "\u03bcpassword")                   // Micro sign.
+	check("\u0915\u094d\u200dabcdefgh", "\u0915\u094dabcdefgh") // Zero width joiner, allowed by OpaqueString after virama.
 }
 
 func TestScram(t *testing.T) {
