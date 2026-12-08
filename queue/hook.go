@@ -7,12 +7,15 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
+	"net"
 	"net/http"
+	"net/netip"
 	"net/textproto"
 	"runtime/debug"
 	"slices"
 	"strconv"
 	"strings"
+	"syscall"
 	"time"
 
 	"github.com/prometheus/client_golang/prometheus"
@@ -1243,7 +1246,33 @@ func hookTransport() *http.Transport {
 	// during busy periods, we may use the few connections for many events.
 	t.IdleConnTimeout = 5 * time.Second
 	t.MaxIdleConnsPerHost = 2
+	// Webhook URLs are configured by account users, not only by the admin. Refuse
+	// connections to link-local addresses, which includes cloud metadata services. The
+	// check runs at dial time, so it also applies after redirects and DNS resolution.
+	// Loopback and private addresses stay allowed for webhooks to local applications.
+	dialer := &net.Dialer{
+		Timeout:   30 * time.Second,
+		KeepAlive: 30 * time.Second,
+		Control:   hookDialControl,
+	}
+	t.DialContext = dialer.DialContext
 	return t
+}
+
+// fd00:ec2::254 is the IPv6 address of the AWS instance metadata service.
+var hookAWSMetadataIPv6 = netip.MustParseAddr("fd00:ec2::254")
+
+// hookDialControl refuses connections to addresses that webhooks must not reach.
+func hookDialControl(network, address string, c syscall.RawConn) error {
+	ap, err := netip.ParseAddrPort(address)
+	if err != nil {
+		return fmt.Errorf("parsing webhook destination address %q: %v", address, err)
+	}
+	ip := ap.Addr().Unmap()
+	if ip.IsLinkLocalUnicast() || ip.IsLinkLocalMulticast() || ip.IsInterfaceLocalMulticast() || ip.IsUnspecified() || ip == hookAWSMetadataIPv6 {
+		return fmt.Errorf("webhook destination address %s not allowed", ip)
+	}
+	return nil
 }
 
 func HookPost(ctx context.Context, log mlog.Log, hookID int64, attempt int, url, authz string, payload string) (code int, response string, rerr error) {
