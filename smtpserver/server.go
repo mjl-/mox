@@ -55,6 +55,7 @@ import (
 	"github.com/mjl-/mox/publicsuffix"
 	"github.com/mjl-/mox/queue"
 	"github.com/mjl-/mox/ratelimit"
+	"github.com/mjl-/mox/reportbounce"
 	"github.com/mjl-/mox/scram"
 	"github.com/mjl-/mox/smtp"
 	"github.com/mjl-/mox/spf"
@@ -170,6 +171,12 @@ var (
 		},
 		[]string{
 			"error",
+		},
+	)
+	metricReportBounce = promauto.NewCounter(
+		prometheus.CounterOpts{
+			Name: "mox_smtpserver_report_bounce_total",
+			Help: "Incoming bounces for outgoing DMARC/TLS reports, causing the reporting address to be suppressed.",
 		},
 	)
 	metricDeliveryStarttls = promauto.NewCounter(
@@ -398,6 +405,15 @@ type recipient struct {
 	// deliveries, this will result in an error.
 	Account *rcptAccount // If set, recipient address is for this local account.
 	Alias   *rcptAlias   // If set, for a local alias.
+}
+
+// ourDomain returns whether d is our hostname or one of our configured domains.
+func ourDomain(d dns.Domain) bool {
+	if d == mox.Conf.Static.HostnameDomain {
+		return true
+	}
+	_, ok := mox.Conf.Domain(d)
+	return ok
 }
 
 func isClosed(err error) bool {
@@ -3510,6 +3526,26 @@ func (c *conn) deliver(ctx context.Context, recvHdrFor func(string) string, msgW
 			} else {
 				log.Info("tlsrpt report processed")
 				a0.d.m.Flags.Seen = true
+				delayFirstTime = false
+			}
+		}
+		// A bounce for one of our outgoing DMARC/TLS reports: stop sending reports to the
+		// failing reporting address for a while, and file the bounce away like the DSNs
+		// we generate ourselves for failed report deliveries.
+		if rcpt.Account != nil && isDSN && c.mailFrom.IsZero() && strings.EqualFold(string(rcpt.Addr.Localpart), "postmaster") {
+			if addrs := reportbounce.Recipients(log.Logger, dataFile, ourDomain); len(addrs) > 0 {
+				for _, addr := range addrs {
+					err := reportbounce.Suppress(ctx, log, addr, fmt.Sprintf("dsn from %s", msgFrom))
+					log.Check(err, "suppressing reports to bouncing reporting address", slog.Any("address", addr))
+				}
+				metricReportBounce.Inc()
+				mailbox := mox.Conf.Static.Postmaster.Mailbox + "/dmarc"
+				for i := range la {
+					la[i].d.m.Flags.Seen = true
+					if la[i].d.acc.Name == mox.Conf.Static.Postmaster.Account {
+						la[i].mailbox = mailbox
+					}
+				}
 				delayFirstTime = false
 			}
 		}

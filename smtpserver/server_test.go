@@ -2231,3 +2231,86 @@ func TestDestinationMessageAuthRequiredSMTPError(t *testing.T) {
 		ts.smtpErr(err, nil)
 	})
 }
+
+// Bounces for our outgoing DMARC/TLS reports put the reporting address on the
+// suppress lists, and are filed as seen in the postmaster dmarc mailbox.
+func TestReportBounce(t *testing.T) {
+	resolver := dns.MockResolver{
+		A: map[string][]string{
+			"other.example.": {"127.0.0.10"}, // For mx check.
+		},
+		PTR: map[string][]string{
+			"127.0.0.10": {"other.example."},
+		},
+	}
+	ts := newTestServer(t, filepath.FromSlash("../testdata/smtp/postmaster/mox.conf"), resolver)
+	defer ts.close()
+
+	bounce := func(origFrom, origSubject string) string {
+		return strings.ReplaceAll(`From: postmaster@other.example
+To: postmaster@host.mox.example
+Subject: Undeliverable: `+origSubject+`
+MIME-Version: 1.0
+Content-Type: multipart/report; report-type=delivery-status; boundary="b1"
+
+--b1
+Content-Type: multipart/alternative; boundary="b2"
+
+--b2
+Content-Type: text/plain
+
+Delivery has failed.
+--b2
+Content-Type: text/html
+
+<p>Delivery has failed.</p>
+--b2--
+
+--b1
+Content-Type: message/delivery-status
+
+Reporting-MTA: dns; mx.other.example
+
+Final-Recipient: rfc822; dmarc@other.example
+Action: failed
+Status: 5.1.10
+
+--b1
+Content-Type: text/rfc822-headers
+
+From: `+origFrom+`
+To: dmarc@other.example
+Subject: `+origSubject+`
+
+--b1--
+`, "\n", "\r\n")
+	}
+
+	deliver := func(msg string) {
+		t.Helper()
+		ts.run(func(client *smtpclient.Client) {
+			t.Helper()
+			err := client.Deliver(ctxbg, "", "postmaster@host.mox.example", int64(len(msg)), strings.NewReader(msg), false, false, false)
+			tcheck(t, err, "deliver")
+		})
+	}
+
+	// Bounce for a regular message from the postmaster: no suppression, normal delivery.
+	deliver(bounce("postmaster@host.mox.example", "hello"))
+	l, err := dmarcdb.SuppressList(ctxbg)
+	tcheck(t, err, "dmarc suppress list")
+	tcompare(t, len(l), 0)
+	ts.checkCount("postmaster", 1)
+
+	// Bounce for our DMARC report.
+	deliver(bounce("postmaster@host.mox.example", "Report Domain: other.example Submitter: host.mox.example Report-ID: <abc>"))
+	l, err = dmarcdb.SuppressList(ctxbg)
+	tcheck(t, err, "dmarc suppress list")
+	tcompare(t, len(l), 1)
+	tcompare(t, l[0].ReportingAddress, "dmarc@other.example")
+	tl, err := tlsrptdb.SuppressList(ctxbg)
+	tcheck(t, err, "tls suppress list")
+	tcompare(t, len(tl), 1)
+	ts.checkCount("postmaster", 1)
+	ts.checkCount("postmaster/dmarc", 1)
+}
