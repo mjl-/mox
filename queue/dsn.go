@@ -58,6 +58,12 @@ func failMsgsDB(qlog mlog.Log, msgs []*Msg, dialedIPs map[string][]net.IP, backo
 
 // todo: perhaps put some of the params in a delivery struct so we don't pass all the params all the time?
 
+// ReportRejected, if set, is called when delivery of an outgoing DMARC or TLS
+// report permanently fails with an SMTP error from the remote server. Set by the
+// server at startup, to put the reporting address on the suppress lists. A
+// function variable because the report packages import this package.
+var ReportRejected func(log mlog.Log, rcpt smtp.Path, errmsg string)
+
 // failMsgsTx processes a failure to deliver msgs. If the error is permanent, a DSN
 // is delivered to the sender account.
 // Caller must call kick() after commiting the transaction for any (re)scheduling
@@ -111,6 +117,12 @@ func failMsgsTx(qlog mlog.Log, tx *bstore.Tx, msgs []*Msg, dialedIPs map[string]
 			qmlog := qlog.With(slog.Int64("msgid", rm.ID), slog.Any("recipient", m.Recipient()))
 			qmlog.Errorx("permanent failure delivering from queue", err)
 			deliverDSNFailure(qmlog, rm, remoteMTA, secodeOpt, errmsg, smtpLines)
+
+			// A remote server permanently rejected one of our DMARC/TLS reports, the
+			// reporting address is dead. Stop sending reports to it for a while.
+			if permanent && code != 0 && (rm.IsDMARCReport || rm.IsTLSReport) && ReportRejected != nil {
+				ReportRejected(qmlog, rm.Recipient(), errmsg)
+			}
 
 			rmsgs[i] = rm
 
