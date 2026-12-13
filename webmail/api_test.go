@@ -44,6 +44,7 @@ func tneedErrorCode(t *testing.T, code string, fn func()) {
 }
 
 func tneedError(t *testing.T, fn func()) {
+	t.Helper()
 	tneedErrorCode(t, "user:error", fn)
 }
 
