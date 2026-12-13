@@ -23,7 +23,7 @@ import (
 
 	"golang.org/x/net/html"
 
-	"github.com/mjl-/sherpa"
+	"xmjl.nl/sherpa"
 
 	"github.com/mjl-/mox/message"
 	"github.com/mjl-/mox/mlog"

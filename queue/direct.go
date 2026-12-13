@@ -17,7 +17,7 @@ import (
 	"github.com/prometheus/client_golang/prometheus/promauto"
 
 	"github.com/mjl-/adns"
-	"github.com/mjl-/bstore"
+	"xmjl.nl/bstore"
 
 	"github.com/mjl-/mox/config"
 	"github.com/mjl-/mox/dns"

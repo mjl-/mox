@@ -24,10 +24,10 @@ import (
 
 	_ "embed"
 
-	"github.com/mjl-/bstore"
-	"github.com/mjl-/sherpa"
-	"github.com/mjl-/sherpadoc"
-	"github.com/mjl-/sherpaprom"
+	"xmjl.nl/bstore"
+	"xmjl.nl/sherpa"
+	"xmjl.nl/sherpadoc"
+	"xmjl.nl/sherpaprom"
 
 	"github.com/mjl-/mox/admin"
 	"github.com/mjl-/mox/config"

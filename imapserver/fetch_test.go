@@ -5,7 +5,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/mjl-/bstore"
+	"xmjl.nl/bstore"
 
 	"github.com/mjl-/mox/imapclient"
 	"github.com/mjl-/mox/store"

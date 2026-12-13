@@ -11,7 +11,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/mjl-/bstore"
+	"xmjl.nl/bstore"
 
 	"github.com/mjl-/mox/dsn"
 	"github.com/mjl-/mox/message"

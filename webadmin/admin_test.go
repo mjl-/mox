@@ -20,7 +20,7 @@ import (
 
 	"golang.org/x/crypto/bcrypt"
 
-	"github.com/mjl-/sherpa"
+	"xmjl.nl/sherpa"
 
 	"github.com/mjl-/mox/config"
 	"github.com/mjl-/mox/dns"

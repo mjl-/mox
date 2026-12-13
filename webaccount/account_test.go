@@ -28,8 +28,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/mjl-/bstore"
-	"github.com/mjl-/sherpa"
+	"xmjl.nl/bstore"
+	"xmjl.nl/sherpa"
 
 	"github.com/mjl-/mox/config"
 	"github.com/mjl-/mox/dns"

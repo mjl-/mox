@@ -43,9 +43,9 @@ import (
 	"github.com/mjl-/adns"
 
 	"github.com/mjl-/autocert"
-	"github.com/mjl-/bstore"
-	"github.com/mjl-/sconf"
-	"github.com/mjl-/sherpa"
+	"xmjl.nl/bstore"
+	"xmjl.nl/sconf"
+	"xmjl.nl/sherpa"
 
 	"github.com/mjl-/mox/admin"
 	"github.com/mjl-/mox/config"

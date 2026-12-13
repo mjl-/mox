@@ -13,7 +13,7 @@ import (
 	"sort"
 	"time"
 
-	"github.com/mjl-/bstore"
+	"xmjl.nl/bstore"
 
 	"github.com/mjl-/mox/junk"
 	"github.com/mjl-/mox/message"

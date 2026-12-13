@@ -36,7 +36,7 @@ import (
 
 	"github.com/mjl-/autocert"
 
-	"github.com/mjl-/sconf"
+	"xmjl.nl/sconf"
 
 	"github.com/mjl-/mox/autotls"
 	"github.com/mjl-/mox/config"

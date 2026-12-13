@@ -36,7 +36,7 @@ See https://pkg.go.dev/github.com/mjl-/sconf for details.
 
 	# NOTE: This config file is in 'sconf' format. Indent with tabs. Comments must be
 	# on their own line, they don't end a line. Do not escape or quote strings.
-	# Details: https://pkg.go.dev/github.com/mjl-/sconf.
+	# Details: https://pkg.go.dev/xmjl.nl/sconf.
 
 
 	# Directory where all data is stored, e.g. queue, accounts and messages, ACME TLS
@@ -789,7 +789,7 @@ See https://pkg.go.dev/github.com/mjl-/sconf for details.
 
 	# NOTE: This config file is in 'sconf' format. Indent with tabs. Comments must be
 	# on their own line, they don't end a line. Do not escape or quote strings.
-	# Details: https://pkg.go.dev/github.com/mjl-/sconf.
+	# Details: https://pkg.go.dev/xmjl.nl/sconf.
 
 
 	# Domains for which email is accepted. For internationalized domains, use their

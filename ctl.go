@@ -20,7 +20,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/mjl-/bstore"
+	"xmjl.nl/bstore"
 
 	"github.com/mjl-/mox/admin"
 	"github.com/mjl-/mox/config"
