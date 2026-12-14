@@ -27,8 +27,8 @@ func TestComposeSubject(t *testing.T) {
 				t.Fatalf("subject %q: line too long: %q", subject, line)
 			}
 		}
-		// Folding adds "\r\n\t" after a space.
-		dec, err := new(mime.WordDecoder).DecodeHeader(strings.ReplaceAll(v, "\r\n\t", ""))
+		// Unfolding only removes CRLF. ../rfc/5322:475
+		dec, err := new(mime.WordDecoder).DecodeHeader(strings.ReplaceAll(v, "\r\n", ""))
 		if err != nil {
 			t.Fatalf("subject %q: decode: %v", subject, err)
 		}
@@ -46,5 +46,7 @@ func TestComposeSubject(t *testing.T) {
 	test(false, "über a Größe ", "")
 	test(false, strings.Repeat("ünïcödé ", 20), "")
 	test(false, strings.Repeat("ascii words ", 20)+"ünïcödé", "")
+	// Long subjects are folded without adding white space.
+	test(false, strings.Repeat("abcdefghi ", 9)+"end", strings.Repeat("abcdefghi ", 5)+"abcdefghi\r\n abcdefghi abcdefghi abcdefghi end")
 	test(true, "über Größe", "über Größe")
 }

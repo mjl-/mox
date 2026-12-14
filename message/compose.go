@@ -137,12 +137,14 @@ func (xc *Composer) Subject(subject string) {
 	subjectWord := false
 	for i, word := range words {
 		if i > 0 {
+			// Fold by putting the line break before the space: unfolding only removes the
+			// CRLF, so we must not add white space. ../rfc/5322:475
+			if subjectWord && subjectLineLen+1+len(word) > 77 {
+				subjectValue.WriteString("\r\n")
+				subjectLineLen = 0
+			}
 			subjectValue.WriteString(" ")
 			subjectLineLen++
-		}
-		if subjectWord && subjectLineLen+len(word) > 77 {
-			subjectValue.WriteString("\r\n\t")
-			subjectLineLen = 1
 		}
 		subjectValue.WriteString(word)
 		subjectLineLen += len(word)
