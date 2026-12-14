@@ -82,7 +82,8 @@ func (ws WordSearch) matchPart(log mlog.Log, p *message.Part, headerToo bool, se
 	}
 
 	if len(p.Parts) == 0 {
-		if p.MediaType != "TEXT" {
+		// No Content-Type means text/plain. ../rfc/2045:737
+		if p.MediaType != "TEXT" && p.MediaType != "" {
 			// todo: for other types we could try to find a library for parsing and search in there too.
 			return false, nil
 		}
