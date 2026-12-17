@@ -16,6 +16,7 @@ import (
 	"log/slog"
 	"net"
 	"net/http"
+	"net/http/httputil"
 	"net/textproto"
 	"net/url"
 	"os"
@@ -483,7 +484,18 @@ func HandleForward(h *config.WebForward, w http.ResponseWriter, r *http.Request,
 	}
 
 	// ReverseProxy will append any remaining path to the configured target URL.
-	proxy := newSingleHostReverseProxy(h.TargetURL)
+	proxy := &httputil.ReverseProxy{
+		Rewrite: func(preq *httputil.ProxyRequest) {
+			preq.SetURL(h.TargetURL)
+			// If target URL does not have a path, SetURL appended a slash if the original
+			// request did not have a slash. Revert that by just using the exact request path.
+			if h.TargetURL.Path == "" {
+				preq.Out.URL.Path, preq.Out.URL.RawPath = preq.In.URL.Path, preq.In.URL.RawPath
+			}
+
+			preq.SetXForwarded()
+		},
+	}
 	proxy.FlushInterval = time.Duration(-1) // Flush after each write.
 	proxy.ErrorLog = golog.New(mlog.LogWriter(mlog.New("net/http/httputil", nil).WithContext(r.Context()), mlog.LevelDebug, "reverseproxy error"), "", 0)
 	proxy.ErrorHandler = func(w http.ResponseWriter, r *http.Request, err error) {
