@@ -682,6 +682,13 @@
 					]
 				},
 				{
+					"Name": "Chatmail",
+					"Docs": "",
+					"Typewords": [
+						"bool"
+					]
+				},
+				{
 					"Name": "FullName",
 					"Docs": "",
 					"Typewords": [
