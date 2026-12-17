@@ -104,7 +104,7 @@ func (mr *MboxReader) Next() (*Message, *os.File, string, error) {
 			mr.line++
 			// We store data with crlf, adjust any imported messages with bare newlines. ../rfc/4155:354
 			if !bytes.HasSuffix(line, []byte("\r\n")) {
-				line = append(line[:len(line)-1], "\r\n"...)
+				line = append(bytes.TrimSuffix(line, []byte("\n")), "\r\n"...)
 			}
 
 			if mr.header {
@@ -382,7 +382,7 @@ func (mr *MaildirReader) Next() (*Message, *os.File, string, error) {
 		}
 		if len(line) > 0 {
 			if !bytes.HasSuffix(line, []byte("\r\n")) {
-				line = append(line[:len(line)-1], "\r\n"...)
+				line = append(bytes.TrimSuffix(line, []byte("\n")), "\r\n"...)
 			}
 
 			if n, err := w.Write(line); err != nil {
