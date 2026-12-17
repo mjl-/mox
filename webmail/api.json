@@ -2542,6 +2542,14 @@
 						"[]",
 						"string"
 					]
+				},
+				{
+					"Name": "FromAddresses",
+					"Docs": "Additional addresses offered as \"From\" address when composing a message, like \"Jane \u003cjane@example.org\u003e\". For addresses only covered by a catchall destination.",
+					"Typewords": [
+						"[]",
+						"string"
+					]
 				}
 			]
 		},

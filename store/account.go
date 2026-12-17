@@ -865,6 +865,10 @@ type Settings struct {
 
 	// Additional headers to display in message view. E.g. Delivered-To, User-Agent, X-Mox-Reason.
 	ShowHeaders []string
+
+	// Additional addresses offered as "From" address when composing a message, like
+	// "Jane <jane@example.org>". For addresses only covered by a catchall destination.
+	FromAddresses []string
 }
 
 // ViewMode how a message should be viewed: its text parts, html parts, or html
