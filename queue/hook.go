@@ -23,6 +23,7 @@ import (
 
 	"xmjl.nl/bstore"
 
+	"github.com/mjl-/mox/config"
 	"github.com/mjl-/mox/dns"
 	"github.com/mjl-/mox/dsn"
 	"github.com/mjl-/mox/message"
@@ -1178,7 +1179,7 @@ func hookDeliver(log mlog.Log, h Hook) {
 	hctx, cancel := context.WithTimeout(ctx, 60*time.Second)
 	defer cancel()
 	t0 := time.Now()
-	code, response, err := HookPost(hctx, qlog, h.ID, h.Attempts, h.URL, h.Authorization, h.Payload)
+	code, response, err := HookPost(hctx, qlog, h.ID, h.Attempts, h.URL, h.Authorization, h.Payload, h.Account)
 	result.Duration = time.Since(t0)
 	result.Success = err == nil
 	result.Code = code
@@ -1251,31 +1252,75 @@ func hookTransport() *http.Transport {
 	// check runs at dial time, so it also applies after redirects and DNS resolution.
 	// Loopback and private addresses stay allowed for webhooks to local applications.
 	dialer := &net.Dialer{
-		Timeout:   30 * time.Second,
-		KeepAlive: 30 * time.Second,
-		Control:   hookDialControl,
+		Timeout:        30 * time.Second,
+		KeepAlive:      30 * time.Second,
+		ControlContext: hookDialControlContext,
 	}
 	t.DialContext = dialer.DialContext
 	return t
 }
 
+// For making a request policy available to DialContext.
+type requestPolicyType int
+
+var requestPolicyKey requestPolicyType
+
 // fd00:ec2::254 is the IPv6 address of the AWS instance metadata service.
 var hookAWSMetadataIPv6 = netip.MustParseAddr("fd00:ec2::254")
 
 // hookDialControl refuses connections to addresses that webhooks must not reach.
-func hookDialControl(network, address string, c syscall.RawConn) error {
+func hookDialControlContext(ctx context.Context, network, address string, c syscall.RawConn) error {
+	reqPol := ctx.Value(requestPolicyKey).(*config.RequestPolicy)
+
 	ap, err := netip.ParseAddrPort(address)
 	if err != nil {
 		return fmt.Errorf("parsing webhook destination address %q: %v", address, err)
 	}
 	ip := ap.Addr().Unmap()
-	if ip.IsLinkLocalUnicast() || ip.IsLinkLocalMulticast() || ip.IsInterfaceLocalMulticast() || ip.IsUnspecified() || ip == hookAWSMetadataIPv6 {
+	if ip.IsLinkLocalUnicast() || ip.IsMulticast() || ip.IsUnspecified() || ip == hookAWSMetadataIPv6 {
 		return fmt.Errorf("webhook destination address %s not allowed", ip)
 	}
-	return nil
+
+	// Accounts created before the request policies were added don't have a policy at
+	// all and keep the ability to connect to internal IPs.
+	if reqPol == nil {
+		return nil
+	}
+
+	// IPs that are on the block list are rejected, even if they would also match an allow list.
+	for _, prefix := range reqPol.BlockPrefixes {
+		if prefix.Contains(ip) {
+			return fmt.Errorf("webhook destination ip %s is on block list (matching %q)", ip, prefix)
+		}
+	}
+	if ip.IsLoopback() && reqPol.BlockLoopback {
+		return fmt.Errorf("webhook destination loopback ip %s not allowed", ip)
+	}
+	if ip.IsPrivate() && reqPol.BlockPrivate {
+		return fmt.Errorf("webhook destination private ip %s not allowed", ip)
+	}
+
+	if len(reqPol.AllowPrefixes) == 0 {
+		return nil
+	}
+	for _, prefix := range reqPol.AllowPrefixes {
+		if prefix.Contains(ip) {
+			return nil
+		}
+	}
+	// If not matched, an IP is not allowed.
+	return fmt.Errorf("webhook destination ip %s not on allow list", ip)
 }
 
-func HookPost(ctx context.Context, log mlog.Log, hookID int64, attempt int, url, authz string, payload string) (code int, response string, rerr error) {
+func HookPost(ctx context.Context, log mlog.Log, hookID int64, attempt int, url, authz string, payload string, accountName string) (code int, response string, rerr error) {
+	// Store webhook request policy in context, so the hookClient DialContext can
+	// retrieve it for policy checking.
+	accConf, ok := mox.Conf.Account(accountName)
+	if !ok {
+		return 0, "", fmt.Errorf("cannot find account %q, for request policy", accountName)
+	}
+	ctx = context.WithValue(ctx, requestPolicyKey, accConf.WebhookPolicy)
+
 	req, err := http.NewRequestWithContext(ctx, "POST", url, strings.NewReader(payload))
 	if err != nil {
 		return 0, "", fmt.Errorf("new request: %v", err)

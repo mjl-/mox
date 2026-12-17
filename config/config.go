@@ -6,6 +6,7 @@ import (
 	"crypto/x509"
 	"net"
 	"net/http"
+	"net/netip"
 	"net/url"
 	"reflect"
 	"regexp"
@@ -431,9 +432,20 @@ type AutomaticJunkFlags struct {
 	NotJunkMailboxRegexp string `sconf:"optional" sconf-doc:"Example: .* or an empty string."`
 }
 
+type RequestPolicy struct {
+	BlockLoopback bool     `sconf-doc:"If set, requests to loopback IP networks are blocked: 127.0.0.0/8, ::1."`
+	BlockPrivate  bool     `sconf-doc:"If set, requests to private IP networks are blocked: 10.0.0.0/8, 172.16.0.0/12, 192.168.0.0/16, and fc00::/7."`
+	BlockNetworks []string `sconf:"optional" sconf-doc:"Requests to IPs matching these networks are blocked. Example: 127.0.0.1/8."`
+	AllowNetworks []string `sconf:"optional" sconf-doc:"If non-empty, only requests to IPs matching these networks are allowed, and all others are blocked. If an IP address also matches a block rule, it is still blocked. Example: 192.168.0.0/16."`
+
+	BlockPrefixes []netip.Prefix `sconf:"-" json:"-"`
+	AllowPrefixes []netip.Prefix `sconf:"-" json:"-"`
+}
+
 type Account struct {
 	OutgoingWebhook          *OutgoingWebhook `sconf:"optional" sconf-doc:"Webhooks for events about outgoing deliveries."`
 	IncomingWebhook          *IncomingWebhook `sconf:"optional" sconf-doc:"Webhooks for events about incoming deliveries over SMTP."`
+	WebhookPolicy            *RequestPolicy   `sconf:"optional" sconf-doc:"Policy for outgoing connections for webhooks for this account. For blocking access to internal networks. If no policy is set, all outgoing connections are allowed. Requests to link-local and multicast IPs are always blocked."`
 	FromIDLoginAddresses     []string         `sconf:"optional" sconf-doc:"Login addresses that cause outgoing email to be sent with SMTP MAIL FROM addresses with a unique id after the localpart catchall separator (which must be enabled when addresses are specified here). Any delivery status notifications (DSN, e.g. for bounces), can be related to the original message and recipient with unique id's. You can login to an account with any valid email address, including variants with the localpart catchall separator. You can use this mechanism to both send outgoing messages with and without unique fromid for a given email address. With the webapi and webmail, a unique id will be generated. For submission, the id from the SMTP MAIL FROM command is used if present, and a unique id is generated otherwise."`
 	KeepRetiredMessagePeriod time.Duration    `sconf:"optional" sconf-doc:"Period to keep messages retired from the queue (delivered or failed) around. Keeping retired messages is useful for maintaining the suppression list for transactional email, for matching incoming DSNs to sent messages, and for debugging. The time at which to clean up (remove) is calculated at retire time. E.g. 168h (1 week)."`
 	KeepRetiredWebhookPeriod time.Duration    `sconf:"optional" sconf-doc:"Period to keep webhooks retired from the queue (delivered or failed) around. Useful for debugging. The time at which to clean up (remove) is calculated at retire time. E.g. 168h (1 week)."`

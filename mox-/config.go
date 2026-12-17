@@ -21,6 +21,7 @@ import (
 	"maps"
 	"net"
 	"net/http"
+	"net/netip"
 	"net/url"
 	"os"
 	"os/user"
@@ -1552,6 +1553,27 @@ func prepareDynamicConfig(ctx context.Context, log mlog.Log, dynamicPath string,
 			}
 			if err != nil {
 				addAccountErrorf("parsing incoming hook url %q: %v", acc.IncomingWebhook.URL, err)
+			}
+		}
+
+		if rp := acc.WebhookPolicy; rp != nil {
+			rp.BlockPrefixes = nil
+			for _, s := range rp.BlockNetworks {
+				prefix, err := netip.ParsePrefix(s)
+				if err != nil {
+					addAccountErrorf("parsing webhook policy blocked network %q: %v", s, err)
+				} else {
+					rp.BlockPrefixes = append(rp.BlockPrefixes, prefix)
+				}
+			}
+			rp.AllowPrefixes = nil
+			for _, s := range rp.AllowNetworks {
+				prefix, err := netip.ParsePrefix(s)
+				if err != nil {
+					addAccountErrorf("parsing webhook policy allowed network %q: %v", s, err)
+				} else {
+					rp.AllowPrefixes = append(rp.AllowPrefixes, prefix)
+				}
 			}
 		}
 

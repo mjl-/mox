@@ -2045,6 +2045,14 @@ func (Admin) AccountSettingsSave(ctx context.Context, accountName string, maxOut
 	xcheckf(ctx, err, "saving account settings")
 }
 
+// AccountWebhookPolicySave saves the webhook request policy for an account.
+func (Admin) AccountWebhookPolicySave(ctx context.Context, accountName string, requestPolicy *config.RequestPolicy) {
+	err := admin.AccountSave(ctx, accountName, func(acc *config.Account) {
+		acc.WebhookPolicy = requestPolicy
+	})
+	xcheckf(ctx, err, "saving account webhook policy")
+}
+
 // AccountLoginDisabledSave saves the LoginDisabled field of an account.
 func (Admin) AccountLoginDisabledSave(ctx context.Context, accountName string, loginDisabled string) {
 	log := pkglog.WithContext(ctx)

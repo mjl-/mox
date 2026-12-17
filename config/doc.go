@@ -1061,6 +1061,29 @@ See https://pkg.go.dev/github.com/mjl-/sconf for details.
 				# If not empty, value of Authorization header to add to HTTP requests. (optional)
 				Authorization:
 
+			# Policy for outgoing connections for webhooks for this account. For blocking
+			# access to internal networks. If no policy is set, all outgoing connections are
+			# allowed. Requests to link-local and multicast IPs are always blocked. (optional)
+			WebhookPolicy:
+
+				# If set, requests to loopback IP networks are blocked: 127.0.0.0/8, ::1.
+				BlockLoopback: false
+
+				# If set, requests to private IP networks are blocked: 10.0.0.0/8, 172.16.0.0/12,
+				# 192.168.0.0/16, and fc00::/7.
+				BlockPrivate: false
+
+				# Requests to IPs matching these networks are blocked. Example: 127.0.0.1/8.
+				# (optional)
+				BlockNetworks:
+					-
+
+				# If non-empty, only requests to IPs matching these networks are allowed, and all
+				# others are blocked. If an IP address also matches a block rule, it is still
+				# blocked. Example: 192.168.0.0/16. (optional)
+				AllowNetworks:
+					-
+
 			# Login addresses that cause outgoing email to be sent with SMTP MAIL FROM
 			# addresses with a unique id after the localpart catchall separator (which must be
 			# enabled when addresses are specified here). Any delivery status notifications
