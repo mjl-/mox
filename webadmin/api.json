@@ -3454,6 +3454,13 @@
 					]
 				},
 				{
+					"Name": "Chatmail",
+					"Docs": "",
+					"Typewords": [
+						"bool"
+					]
+				},
+				{
 					"Name": "ClientSettingsDomain",
 					"Docs": "",
 					"Typewords": [
@@ -4133,6 +4140,13 @@
 					"Docs": "",
 					"Typewords": [
 						"string"
+					]
+				},
+				{
+					"Name": "Chatmail",
+					"Docs": "",
+					"Typewords": [
+						"bool"
 					]
 				},
 				{
@@ -7470,11 +7484,45 @@
 					]
 				},
 				{
+					"Name": "Chatmail",
+					"Docs": "",
+					"Typewords": [
+						"Chatmail"
+					]
+				},
+				{
 					"Name": "MonitorDNSBLZones",
 					"Docs": "",
 					"Typewords": [
 						"[]",
 						"Domain"
+					]
+				}
+			]
+		},
+		{
+			"Name": "Chatmail",
+			"Docs": "Chatmail holds settings for running mox as a chatmail server.\n\nSee https://delta.chat/en/chatmail.",
+			"Fields": [
+				{
+					"Name": "Enabled",
+					"Docs": "",
+					"Typewords": [
+						"bool"
+					]
+				},
+				{
+					"Name": "IncomingEncryptedOnly",
+					"Docs": "",
+					"Typewords": [
+						"bool"
+					]
+				},
+				{
+					"Name": "AutoregistrationDisabled",
+					"Docs": "",
+					"Typewords": [
+						"bool"
 					]
 				}
 			]
