@@ -426,8 +426,8 @@ func servectlcmd(ctx context.Context, xctl *ctl, cid int64, shutdown func()) {
 		/* protocol:
 		> "queueholdrulesadd"
 		> account
-		> senderdomainstr
-		> recipientdomainstr
+		> senderdomainstr or empty
+		> recipientdomainstr or empty
 		< "ok" or error
 		*/
 		var hr queue.HoldRule
@@ -435,10 +435,14 @@ func servectlcmd(ctx context.Context, xctl *ctl, cid int64, shutdown func()) {
 		senderdomstr := xctl.xread()
 		rcptdomstr := xctl.xread()
 		var err error
-		hr.SenderDomain, err = dns.ParseDomain(senderdomstr)
-		xctl.xcheck(err, "parsing sender domain")
-		hr.RecipientDomain, err = dns.ParseDomain(rcptdomstr)
-		xctl.xcheck(err, "parsing recipient domain")
+		if senderdomstr != "" {
+			hr.SenderDomain, err = dns.ParseDomain(senderdomstr)
+			xctl.xcheck(err, "parsing sender domain")
+		}
+		if rcptdomstr != "" {
+			hr.RecipientDomain, err = dns.ParseDomain(rcptdomstr)
+			xctl.xcheck(err, "parsing recipient domain")
+		}
 		hr, err = queue.HoldRuleAdd(ctx, log, hr)
 		xctl.xcheck(err, "add hold rule")
 		xctl.xwriteok()

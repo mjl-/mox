@@ -1094,6 +1094,7 @@ See https://pkg.go.dev/github.com/mjl-/sconf for details.
 
 			# Default domain for account. Deprecated behaviour: If a destination is not a full
 			# address but only a localpart, this domain is added to form a full address.
+			# (optional)
 			Domain:
 
 			# Free form description, e.g. full name or alternative contact info. (optional)

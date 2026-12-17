@@ -1435,10 +1435,12 @@ func prepareDynamicConfig(ctx context.Context, log mlog.Log, dynamicPath string,
 			addErrorf("account %q: %s", accName, fmt.Sprintf(format, args...))
 		}
 
-		var err error
-		acc.DNSDomain, err = dns.ParseDomain(acc.Domain)
-		if err != nil {
-			addAccountErrorf("parsing domain %s: %s", acc.Domain, err)
+		if acc.Domain != "" {
+			var err error
+			acc.DNSDomain, err = dns.ParseDomain(acc.Domain)
+			if err != nil {
+				addAccountErrorf("parsing domain %s: %s", acc.Domain, err)
+			}
 		}
 
 		if strings.EqualFold(acc.RejectsMailbox, "Inbox") {
@@ -1727,6 +1729,10 @@ func prepareDynamicConfig(ctx context.Context, log mlog.Log, dynamicPath string,
 			} else {
 				if err != nil {
 					addDestErrorf("invalid localpart %q", addrName)
+					continue
+				}
+				if acc.Domain == "" {
+					addDestErrorf("missing (deprecated) account default domain for localpart-only address")
 					continue
 				}
 				address = smtp.NewAddress(localpart, acc.DNSDomain)
