@@ -5088,7 +5088,9 @@ func (c *conn) xmoveMessages(tx *bstore.Tx, q *bstore.Query[store.Message], expe
 
 		err = moxio.LinkOrCopy(c.log, dstPath, c.account.MessagePath(nm.ID), nil, false)
 		xcheckf(err, "duplicating message in old mailbox for current sessions")
-		newIDs = append(newIDs, nm.ID)
+		// The hard link for the expunged record is cleaned up on failure. Not nm.ID, that
+		// is the file of the message we are moving, which must be kept.
+		newIDs = append(newIDs, om.ID)
 		// We don't sync the directory. In case of a crash and files disappearing, the
 		// eraser will simply not find the file at next startup.
 
