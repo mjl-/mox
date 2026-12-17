@@ -68,6 +68,9 @@ func TestParseAddress(t *testing.T) {
 	bad("\"\\@example.com")       // missing @domain
 	bad("\"\x01@example.com")     // control not allowed in dquote
 	bad(`""leftover@example.com`) // leftover data after close dquot
+	bad("a@")                     // empty domain
+	bad("a@a..b")                 // empty label
+	bad("a@.example.com")         // leading empty label
 }
 
 func TestPackLocalpart(t *testing.T) {

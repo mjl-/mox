@@ -21,6 +21,7 @@ var (
 	errUnderscore  = errors.New("domain name with underscore")
 	errIDNA        = errors.New("idna")
 	errIPNotName   = errors.New("ip address while name required")
+	errEmptyLabel  = errors.New("dns name has empty label")
 )
 
 // Domain is a domain name, with one or more labels, with at least an ASCII
@@ -95,6 +96,19 @@ func (d Domain) IsZero() bool {
 func ParseDomain(s string) (Domain, error) {
 	if strings.HasSuffix(s, ".") {
 		return Domain{}, errTrailingDot
+	}
+
+	// idna.Lookup.ToASCII accepts empty string and names with empty labels,
+	// e.g. "a..b". Reject those explicitly: a Domain with no labels is the zero
+	// value, which callers treat as the local hostname, and empty labels can
+	// never be a valid DNS name.
+	if s == "" {
+		return Domain{}, errEmptyLabel
+	}
+	for _, label := range strings.Split(s, ".") {
+		if label == "" {
+			return Domain{}, fmt.Errorf("%w: %q", errEmptyLabel, s)
+		}
 	}
 
 	// IPv4 addresses would be accepted by idna lookups. TLDs cannot be all numerical,
