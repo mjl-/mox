@@ -3,6 +3,7 @@ package store
 import (
 	"io"
 	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -42,6 +43,28 @@ func TestMboxReader(t *testing.T) {
 	if err != io.EOF {
 		t.Fatalf("got err %v, expected eof for next mbox message", err)
 	}
+
+	// An unterminated final line must keep all its bytes.
+	mr2, err := NewMboxReader(log, createTemp, "test.mbox", strings.NewReader("From a@b  Mon Jan  2 15:04:05 2006\nSubject: test\n\nbody-no-newline"))
+	if err != nil {
+		t.Fatalf("new mbox reader: %v", err)
+	}
+	_, mf2, _, err := mr2.Next()
+	if err != nil {
+		t.Fatalf("next mbox message: %v", err)
+	}
+	defer os.Remove(mf2.Name())
+	defer mf2.Close()
+	if _, err := mf2.Seek(0, io.SeekStart); err != nil {
+		t.Fatalf("seek: %v", err)
+	}
+	data, err := io.ReadAll(mf2)
+	if err != nil {
+		t.Fatalf("read: %v", err)
+	}
+	if want := "Subject: test\r\n\r\nbody-no-newline\r\n"; string(data) != want {
+		t.Fatalf("unterminated mbox line, got %q, want %q", data, want)
+	}
 }
 
 func TestMaildirReader(t *testing.T) {
@@ -79,6 +102,38 @@ func TestMaildirReader(t *testing.T) {
 	_, _, _, err = mr.Next()
 	if err != io.EOF {
 		t.Fatalf("got err %v, expected eof for next maildir message", err)
+	}
+
+	// An unterminated final line must keep all its bytes.
+	dir := t.TempDir()
+	for _, sub := range []string{"cur", "new"} {
+		if err := os.MkdirAll(filepath.Join(dir, sub), 0755); err != nil {
+			t.Fatalf("mkdir %s: %v", sub, err)
+		}
+	}
+	if err := os.WriteFile(filepath.Join(dir, "new", "1642966915.1.mox"), []byte("Subject: test\n\nbody-no-newline"), 0644); err != nil {
+		t.Fatalf("write maildir: %v", err)
+	}
+	mr2, err := NewMaildirReader(log, createTemp, dir)
+	if err != nil {
+		t.Fatalf("new maildir reader: %v", err)
+	}
+	defer mr2.Close()
+	_, mf2, _, err := mr2.Next()
+	if err != nil {
+		t.Fatalf("next maildir message: %v", err)
+	}
+	defer os.Remove(mf2.Name())
+	defer mf2.Close()
+	if _, err := mf2.Seek(0, io.SeekStart); err != nil {
+		t.Fatalf("seek: %v", err)
+	}
+	data, err := io.ReadAll(mf2)
+	if err != nil {
+		t.Fatalf("read: %v", err)
+	}
+	if want := "Subject: test\r\n\r\nbody-no-newline\r\n"; string(data) != want {
+		t.Fatalf("unterminated maildir line, got %q, want %q", data, want)
 	}
 }
 
