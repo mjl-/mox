@@ -52,7 +52,7 @@ var (
 
 // maxMIMEDepth counts the top-level message as level 1, and includes both
 // multipart children and embedded message/rfc822 and message/global messages.
-const maxMIMEDepth = 256
+const maxMIMEDepth = 100
 
 // If set, during tests, attempts to reparse a part will cause an error, because sequentially reading parts should not lead to reparsing.
 var enforceSequential bool
@@ -122,9 +122,11 @@ type Address struct {
 }
 
 // Parse reads the headers of the mail message and returns a part.
-// Parsing is limited to 256 MIME tree levels, counting the top-level message as
-// level 1 and including embedded messages. The limit is enforced as parts are parsed.
-// A part provides access to decoded and raw contents of a message and its multiple parts.
+//
+// Parsing is limited to 100 MIME tree levels, counting the top-level message as
+// level 1 and including embedded messages. The limit is enforced as parts are
+// parsed. A part provides access to decoded and raw contents of a message and its
+// multiple parts.
 //
 // If strict is set, fewer attempts are made to continue parsing when errors are
 // encountered, such as with invalid content-type headers or bare carriage returns.
