@@ -399,7 +399,11 @@ func mobileconfigHandle(w http.ResponseWriter, r *http.Request) {
 	filename = strings.ReplaceAll(filename, ".", "-")
 	filename = strings.ReplaceAll(filename, "@", "-at-")
 	filename = "email-account-" + filename + ".mobileconfig"
-	h.Set("Content-Disposition", fmt.Sprintf(`attachment; filename="%s"`, filename))
+	// iOS Safari only offers to install a profile served with this content type.
+	// Served inline, the browser hands it to the profile installer instead of
+	// saving it as a download.
+	h.Set("Content-Type", "application/x-apple-aspen-config")
+	h.Set("Content-Disposition", fmt.Sprintf(`inline; filename="%s"`, filename))
 	_, err = w.Write(buf)
 	log.Check(err, "writing mobileconfig response")
 }
