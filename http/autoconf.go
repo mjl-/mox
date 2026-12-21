@@ -4,6 +4,7 @@ import (
 	"encoding/xml"
 	"fmt"
 	"log/slog"
+	"mime"
 	"net/http"
 	"strings"
 
@@ -403,7 +404,8 @@ func mobileconfigHandle(w http.ResponseWriter, r *http.Request) {
 	// Served inline, the browser hands it to the profile installer instead of
 	// saving it as a download.
 	h.Set("Content-Type", "application/x-apple-aspen-config")
-	h.Set("Content-Disposition", fmt.Sprintf(`inline; filename="%s"`, filename))
+	cd := mime.FormatMediaType("inline", map[string]string{"filename": filename})
+	h.Set("Content-Disposition", cd)
 	_, err = w.Write(buf)
 	log.Check(err, "writing mobileconfig response")
 }
