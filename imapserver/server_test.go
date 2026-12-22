@@ -42,10 +42,6 @@ func init() {
 	mox.Context = ctxbg
 }
 
-func ptr[T any](v T) *T {
-	return &v
-}
-
 func tocrlf(s string) string {
 	return strings.ReplaceAll(s, "\n", "\r\n")
 }
