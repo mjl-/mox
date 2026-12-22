@@ -510,7 +510,7 @@ func (s server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		writeError(e)
 		return
 	}
-	rc, ok := resp[0].Interface().(io.ReadCloser)
+	rc, ok := reflect.TypeAssert[io.ReadCloser](resp[0])
 	if !ok {
 		rv, _ := mox.FillNil(resp[0])
 		writeResponse(rv.Interface())
