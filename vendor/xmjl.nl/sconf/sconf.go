@@ -9,7 +9,7 @@ import (
 )
 
 // ParseFile reads an sconf file from path into dst.
-func ParseFile(path string, dst interface{}) error {
+func ParseFile(path string, dst any) error {
 	src, err := os.Open(path)
 	if err != nil {
 		return err
@@ -19,7 +19,7 @@ func ParseFile(path string, dst interface{}) error {
 }
 
 // Parse reads an sconf file from a reader into dst.
-func Parse(src io.Reader, dst interface{}) error {
+func Parse(src io.Reader, dst any) error {
 	return parse("", src, dst)
 }
 
@@ -27,26 +27,26 @@ func Parse(src io.Reader, dst interface{}) error {
 // fields, values and documentation on the fields as configured with the "sconf"
 // and "sconf-doc" struct tags. Describe does not detect recursive values and will
 // attempt to write them.
-func Describe(w io.Writer, v interface{}) error {
+func Describe(w io.Writer, v any) error {
 	return describe(w, v, true, true)
 }
 
 // Write writes a valid sconf file describing v to w, without comments, without
 // zero values of optional fields. Write does not detect recursive values and
 // will attempt to write them.
-func Write(w io.Writer, v interface{}) error {
+func Write(w io.Writer, v any) error {
 	return describe(w, v, false, false)
 }
 
 // WriteDocs is like Write, but does write comments.
-func WriteDocs(w io.Writer, v interface{}) error {
+func WriteDocs(w io.Writer, v any) error {
 	return describe(w, v, false, true)
 }
 
-func describe(w io.Writer, v interface{}, keepZero bool, docs bool) (err error) {
+func describe(w io.Writer, v any, keepZero bool, docs bool) (err error) {
 	value := reflect.ValueOf(v)
 	t := value.Type()
-	if t.Kind() == reflect.Ptr {
+	if t.Kind() == reflect.Pointer {
 		value = value.Elem()
 		t = value.Type()
 	}
@@ -59,7 +59,7 @@ func describe(w io.Writer, v interface{}, keepZero bool, docs bool) (err error) 
 			return
 		}
 		if e, ok := x.(writeError); ok {
-			err = error(e)
+			err = e
 		} else {
 			panic(x)
 		}

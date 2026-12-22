@@ -395,7 +395,7 @@ func (c *Config) allowACMEHosts(log mlog.Log, checkACMEHosts bool) {
 // WriteDynamicLocked prepares an updated internal state for the new dynamic
 // config, then writes it to disk and activates it.
 //
-// Returns ErrConfig if the configuration is not valid.
+// Returns an ErrConfig if the configuration is not valid.
 //
 // Must be called with config lock held.
 func WriteDynamicLocked(ctx context.Context, log mlog.Log, c config.Dynamic) error {
@@ -411,6 +411,9 @@ func WriteDynamicLocked(ctx context.Context, log mlog.Log, c config.Dynamic) err
 	var b bytes.Buffer
 	err := sconf.Write(&b, c)
 	if err != nil {
+		if errors.Is(err, sconf.ErrMapKey) {
+			return fmt.Errorf("%w: %s", ErrConfig, err)
+		}
 		return err
 	}
 	f, err := os.OpenFile(ConfigDynamicPath, os.O_WRONLY, 0660)

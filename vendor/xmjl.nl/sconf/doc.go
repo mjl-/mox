@@ -54,13 +54,14 @@ An example config file:
 			B: true
 			C: hallo
 
-The top-level is always a map, typically parsed into a Go struct. Maps start
-with a key, followed by a colon, followed by a value. Basic values like
-strings, ints, bools run to the end of the line. The leading space after a
-colon or dash is removed. Other values like maps and lists start on a new line,
-with an additional level of indenting. List values start with a dash. Empty
-lines are allowed. Multiline strings are not possible. Strings do not have
-escaped characters.
+The top-level is always a mapping of keys to values. Maps start with a key,
+followed by a colon, followed by a value. Basic values like strings, ints,
+bools run to the end of the line. The leading space after a colon or dash is
+removed. Other values like maps and lists start on a new line, with an
+additional level of indenting. List values start with a dash. Empty lines are
+allowed. Multiline strings are not possible. Strings do not have escaped
+characters. Empty values that are normally on separate lines are represented by
+"nil", for example Go slices, maps and structs.
 
 And the struct that generated this:
 

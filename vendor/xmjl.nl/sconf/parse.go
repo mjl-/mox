@@ -3,7 +3,6 @@ package sconf
 import (
 	"bufio"
 	"encoding/base64"
-	"errors"
 	"fmt"
 	"io"
 	"reflect"
@@ -23,7 +22,7 @@ type parseError struct {
 	err error
 }
 
-func parse(path string, src io.Reader, dst interface{}) (err error) {
+func parse(path string, src io.Reader, dst any) (err error) {
 	p := &parser{
 		input: bufio.NewReader(src),
 	}
@@ -34,26 +33,26 @@ func parse(path string, src io.Reader, dst interface{}) (err error) {
 		}
 		perr, ok := x.(parseError)
 		if ok {
-			err = fmt.Errorf("%s:%d: %v", path, p.linenumber, perr.err)
+			err = fmt.Errorf("%s:%d: %w", path, p.linenumber, perr.err)
 			return
 		}
 		panic(x)
 	}()
 	v := reflect.ValueOf(dst)
-	if v.Kind() != reflect.Ptr {
-		p.stop("destination not a pointer")
+	if v.Kind() != reflect.Pointer {
+		p.errorf("destination not a pointer")
 	}
 	p.parseStruct0(v.Elem())
 	return
 }
 
-func (p *parser) stop(err string) {
-	panic(parseError{errors.New(err)})
+func (p *parser) errorf(format string, args ...any) {
+	panic(parseError{fmt.Errorf(format, args...)})
 }
 
 func (p *parser) check(err error, action string) {
 	if err != nil {
-		p.stop(fmt.Sprintf("%s: %s", action, err))
+		p.errorf("%s: %s", action, err)
 	}
 }
 
@@ -79,7 +78,7 @@ func (p *parser) next() bool {
 			if err == io.EOF {
 				return false
 			}
-			p.stop(err.Error())
+			p.errorf("%w", err)
 		}
 		p.linenumber++
 		if strings.HasPrefix(strings.TrimSpace(s), "#") {
@@ -96,7 +95,7 @@ func (p *parser) next() bool {
 func (p *parser) indent() {
 	p.prefix += "\t"
 	if !p.next() {
-		p.stop("expected indent")
+		p.errorf("expected indent")
 	}
 }
 
@@ -119,7 +118,7 @@ func (p *parser) parseValue(v reflect.Value) reflect.Value {
 
 	switch t.Kind() {
 	default:
-		p.stop(fmt.Sprintf("cannot parse type %v", t.Kind()))
+		p.errorf("cannot parse type %v", t.Kind())
 
 	case reflect.Bool:
 		s := p.consume()
@@ -129,7 +128,7 @@ func (p *parser) parseValue(v reflect.Value) reflect.Value {
 		case "true":
 			v.SetBool(true)
 		default:
-			p.stop(fmt.Sprintf("bad boolean value %q", s))
+			p.errorf("bad boolean value %q", s)
 		}
 
 	case reflect.Int, reflect.Int8, reflect.Int16, reflect.Int32, reflect.Int64:
@@ -156,9 +155,10 @@ func (p *parser) parseValue(v reflect.Value) reflect.Value {
 	case reflect.Slice:
 		v = p.parseSlice(v)
 
-	case reflect.Ptr:
+	case reflect.Pointer:
 		vv := reflect.New(t.Elem())
-		p.parseValue(vv.Elem())
+		nv := p.parseValue(vv.Elem())
+		vv.Elem().Set(nv)
 		v.Set(vv)
 
 	case reflect.Struct:
@@ -190,18 +190,23 @@ func (p *parser) parseSlice0(v reflect.Value) reflect.Value {
 		s := p.string()
 		prefix := p.prefix + "-"
 		if !strings.HasPrefix(s, prefix) {
-			p.stop(fmt.Sprintf("expected item, prefix %q, saw %q", prefix, s))
+			p.errorf("expected item, prefix %q, saw %q", prefix, s)
 		}
 		s = s[len(prefix):]
 		if s != "" {
 			if !strings.HasPrefix(s, " ") {
-				p.stop("missing space after -")
+				p.errorf("missing space after -")
 			}
 			s = s[1:]
 		}
-		p.leave(s)
+
 		vv := reflect.New(v.Type().Elem()).Elem()
-		vv = p.parseValue(vv)
+		if s == "nil" && isMultilineType(v.Type().Elem()) {
+			p.consume()
+		} else {
+			p.leave(s)
+			vv = p.parseValue(vv)
+		}
 		v = reflect.Append(v, vv)
 	}
 	return v
@@ -228,26 +233,25 @@ func (p *parser) parseStruct0(v reflect.Value) {
 			} else if strings.HasPrefix(l[0], " ") {
 				more = " (perhaps mixed tab/space indenting)"
 			}
-			p.stop(fmt.Sprintf("missing colon for struct key/value on non-empty line %q%s", origs, more))
+			p.errorf("missing colon for struct key/value on non-empty line %q%s", origs, more)
 		}
 		k := l[0]
 		if k == "" {
-			p.stop("empty key in struct")
+			p.errorf("empty key in struct")
 		} else if strings.HasPrefix(k, " ") {
-			p.stop("key in struct starting with space (perhaps mixed tab/space indenting)")
+			p.errorf("key in struct starting with space (perhaps mixed tab/space indenting)")
 		}
 		if _, ok := seen[k]; ok {
-			p.stop("duplicate key in struct")
+			p.errorf("duplicate key in struct")
 		}
 		seen[k] = struct{}{}
 		s = l[1]
-		if s != "" && !strings.HasPrefix(s, " ") {
-			p.stop("missing space after colon in struct")
+		if s != "" && s[0] != ' ' {
+			p.errorf("missing space after colon in struct")
 		}
 		if s != "" {
 			s = s[1:]
 		}
-		p.leave(s)
 
 		vv := v.FieldByName(k)
 		if vv == zeroValue {
@@ -255,12 +259,21 @@ func (p *parser) parseStruct0(v reflect.Value) {
 			if strings.TrimSpace(k) != k {
 				more = " (perhaps stray whitespace in key)"
 			}
-			p.stop(fmt.Sprintf("unknown key %q%s", k, more))
+			p.errorf("unknown key %q%s", k, more)
 		}
 		if ft, _ := t.FieldByName(k); !ft.IsExported() || isIgnore(ft.Tag.Get("sconf")) {
-			p.stop(fmt.Sprintf("unknown key %q (has ignore tag or not exported)", k))
+			p.errorf("unknown key %q (has ignore tag or not exported)", k)
 		}
-		vv.Set(p.parseValue(vv))
+		vvt := vv.Type()
+		if s == "nil" && isMultilineType(vvt) {
+			if vvt.Kind() == reflect.Map {
+				vv.Set(reflect.MakeMap(vvt))
+			}
+			p.consume()
+		} else {
+			p.leave(s)
+			vv.Set(p.parseValue(vv))
+		}
 	}
 
 	n := t.NumField()
@@ -270,7 +283,7 @@ func (p *parser) parseStruct0(v reflect.Value) {
 			continue
 		}
 		if _, ok := seen[f.Name]; !ok {
-			p.stop(fmt.Sprintf("missing required key %q", f.Name))
+			p.errorf("missing required key %q", f.Name)
 		}
 	}
 }
@@ -295,14 +308,14 @@ func (p *parser) parseMap0(v reflect.Value) {
 			} else if strings.HasPrefix(l[0], " ") {
 				more = " (perhaps mixed tab/space indenting)"
 			}
-			p.stop(fmt.Sprintf("missing colon for map key/value on non-empty line %q%s", origs, more))
+			p.errorf("missing colon for map key/value on non-empty line %q%s", origs, more)
 		}
 		k := l[0]
 		if k == "" {
-			p.stop("empty key in map")
+			p.errorf("empty key in map")
 		}
 		if _, ok := seen[k]; ok {
-			p.stop("duplicate key in map")
+			p.errorf("duplicate key in map")
 		}
 		seen[k] = struct{}{}
 		s = l[1]
@@ -311,20 +324,29 @@ func (p *parser) parseMap0(v reflect.Value) {
 			if strings.HasPrefix(k, " ") {
 				more = " (key starts with space, perhaps mixed tab/space indenting)"
 			}
-			p.stop("missing space after colon in map" + more)
+			p.errorf("missing space after colon in map" + more)
 		}
 		if s != "" {
 			s = s[1:]
 		}
 
 		vv := reflect.New(t.Elem()).Elem()
-		if s == "nil" {
-			// Special value "nil" means the zero value, no further parsing of a value.
-			p.leave("")
+		if s == "nil" && isMultilineType(t.Elem()) {
+			p.consume()
 		} else {
 			p.leave(s)
 			vv = p.parseValue(vv)
 		}
 		v.SetMapIndex(reflect.ValueOf(k), vv)
 	}
+}
+
+func isMultilineType(t reflect.Type) bool {
+	// Determine if destination element needs "nil" handling.
+	k := t.Kind()
+	for k == reflect.Pointer {
+		t = t.Elem()
+		k = t.Kind()
+	}
+	return k == reflect.Slice || k == reflect.Struct || k == reflect.Map
 }

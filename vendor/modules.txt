@@ -153,8 +153,8 @@ rsc.io/qr/gf256
 # xmjl.nl/bstore v0.0.12
 ## explicit; go 1.26.0
 xmjl.nl/bstore
-# xmjl.nl/sconf v0.0.9
-## explicit; go 1.12
+# xmjl.nl/sconf v0.0.10
+## explicit; go 1.18
 xmjl.nl/sconf
 # xmjl.nl/sherpa v0.7.0
 ## explicit; go 1.21

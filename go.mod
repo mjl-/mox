@@ -15,7 +15,7 @@ require (
 	golang.org/x/text v0.45.0
 	rsc.io/qr v0.2.0
 	xmjl.nl/bstore v0.0.12
-	xmjl.nl/sconf v0.0.9
+	xmjl.nl/sconf v0.0.10
 	xmjl.nl/sherpa v0.7.0
 	xmjl.nl/sherpadoc v0.0.19
 	xmjl.nl/sherpaprom v0.0.3
