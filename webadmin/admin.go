@@ -2102,10 +2102,14 @@ func (Admin) QueueHoldRuleList(ctx context.Context) []queue.HoldRule {
 // matching the hold rule will be marked "on hold".
 func (Admin) QueueHoldRuleAdd(ctx context.Context, hr queue.HoldRule) queue.HoldRule {
 	var err error
-	hr.SenderDomain, err = dns.ParseDomain(hr.SenderDomainStr)
-	xcheckuserf(ctx, err, "parsing sender domain %q", hr.SenderDomainStr)
-	hr.RecipientDomain, err = dns.ParseDomain(hr.RecipientDomainStr)
-	xcheckuserf(ctx, err, "parsing recipient domain %q", hr.RecipientDomainStr)
+	if hr.SenderDomainStr != "" {
+		hr.SenderDomain, err = dns.ParseDomain(hr.SenderDomainStr)
+		xcheckuserf(ctx, err, "parsing sender domain %q", hr.SenderDomainStr)
+	}
+	if hr.RecipientDomainStr != "" {
+		hr.RecipientDomain, err = dns.ParseDomain(hr.RecipientDomainStr)
+		xcheckuserf(ctx, err, "parsing recipient domain %q", hr.RecipientDomainStr)
+	}
 
 	log := pkglog.WithContext(ctx)
 	hr, err = queue.HoldRuleAdd(ctx, log, hr)
