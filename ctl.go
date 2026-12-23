@@ -669,7 +669,7 @@ func servectlcmd(ctx context.Context, xctl *ctl, cid int64, shutdown func()) {
 				result = "success"
 			}
 			sender, err := qm.Sender()
-			xcheckf(err, "parsing sender")
+			xctl.xcheck(err, "parsing sender")
 			fmt.Fprintf(xw, "%5d %s %s from:%s to:%s last %s error %q\n", qm.ID, qm.Queued.Format(time.RFC3339), result, sender.LogString(), qm.Recipient().LogString(), lastAttempt, qm.LastResult().Error)
 		}
 		if len(qmsgs) == 0 {
