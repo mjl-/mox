@@ -487,6 +487,9 @@ func HandleForward(h *config.WebForward, w http.ResponseWriter, r *http.Request,
 	proxy := &httputil.ReverseProxy{
 		Rewrite: func(preq *httputil.ProxyRequest) {
 			preq.SetURL(h.TargetURL)
+			// SetURL makes the outgoing request use the host of the target URL. We send the
+			// original Host header, backends can use it to select a virtual host.
+			preq.Out.Host = preq.In.Host
 			// If target URL does not have a path, SetURL appended a slash if the original
 			// request did not have a slash. Revert that by just using the exact request path.
 			if h.TargetURL.Path == "" {
