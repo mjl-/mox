@@ -96,7 +96,7 @@ func TestWebserver(t *testing.T) {
 		"X-Forwarded-Ext":   "bad",
 	}
 
-	// Server that echoes path, host, and forwarded request headers.
+	// Server that echoes path, host, query, and forwarded request headers.
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		for k, v := range badForwarded {
 			if r.Header.Get(k) == v {
@@ -111,6 +111,7 @@ func TestWebserver(t *testing.T) {
 			}
 		}
 		w.Header().Set("X-Request-Host", r.Host)
+		w.Header().Set("X-Request-Query", r.URL.RawQuery)
 		w.Write([]byte(r.URL.Path))
 	}))
 	defer server.Close()
@@ -134,6 +135,8 @@ func TestWebserver(t *testing.T) {
 		"X-Request-Host":    "mox.example", // Not the host of the backend.
 	})
 	test("GET", "http://mox.example/nostrip/x", map[string]string{"X-OK": "ok"}, http.StatusOK, "/a/nostrip/x", map[string]string{"X-Test": "mox", "X-Request-Host": "mox.example"})
+	test("GET", "http://mox.example/nostrip/x?q=100%&a;b", nil, http.StatusOK, "/a/nostrip/x", map[string]string{"X-Request-Query": "q=100%&a;b"}) // query is not modified
+	test("GET", "http://mox.example/strip/", nil, http.StatusOK, "/a", nil)                                                                        // no slash added
 
 	test("GET", "http://mox.example/bogus", nil, http.StatusNotFound, "", nil)         // path not registered.
 	test("GET", "http://bogus.mox.example/static/", nil, http.StatusNotFound, "", nil) // domain not registered.
