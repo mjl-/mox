@@ -32,8 +32,8 @@ import (
 	"github.com/prometheus/client_golang/prometheus"
 	"github.com/prometheus/client_golang/prometheus/promauto"
 
-	"github.com/mjl-/bstore"
-	"github.com/mjl-/sherpa"
+	"xmjl.nl/bstore"
+	"xmjl.nl/sherpa"
 
 	"github.com/mjl-/mox/message"
 	"github.com/mjl-/mox/metrics"

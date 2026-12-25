@@ -19,7 +19,7 @@ import (
 
 	"golang.org/x/sys/unix"
 
-	"github.com/mjl-/bstore"
+	"xmjl.nl/bstore"
 
 	"github.com/mjl-/mox/imapclient"
 	"github.com/mjl-/mox/mlog"
@@ -40,10 +40,6 @@ func init() {
 	authFailDelay = 0
 
 	mox.Context = ctxbg
-}
-
-func ptr[T any](v T) *T {
-	return &v
 }
 
 func tocrlf(s string) string {

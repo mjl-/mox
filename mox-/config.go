@@ -21,6 +21,7 @@ import (
 	"maps"
 	"net"
 	"net/http"
+	"net/netip"
 	"net/url"
 	"os"
 	"os/user"
@@ -36,7 +37,7 @@ import (
 
 	"github.com/mjl-/autocert"
 
-	"github.com/mjl-/sconf"
+	"xmjl.nl/sconf"
 
 	"github.com/mjl-/mox/autotls"
 	"github.com/mjl-/mox/config"
@@ -394,7 +395,7 @@ func (c *Config) allowACMEHosts(log mlog.Log, checkACMEHosts bool) {
 // WriteDynamicLocked prepares an updated internal state for the new dynamic
 // config, then writes it to disk and activates it.
 //
-// Returns ErrConfig if the configuration is not valid.
+// Returns an ErrConfig if the configuration is not valid.
 //
 // Must be called with config lock held.
 func WriteDynamicLocked(ctx context.Context, log mlog.Log, c config.Dynamic) error {
@@ -410,6 +411,9 @@ func WriteDynamicLocked(ctx context.Context, log mlog.Log, c config.Dynamic) err
 	var b bytes.Buffer
 	err := sconf.Write(&b, c)
 	if err != nil {
+		if errors.Is(err, sconf.ErrMapKey) {
+			return fmt.Errorf("%w: %s", ErrConfig, err)
+		}
 		return err
 	}
 	f, err := os.OpenFile(ConfigDynamicPath, os.O_WRONLY, 0660)
@@ -1435,10 +1439,12 @@ func prepareDynamicConfig(ctx context.Context, log mlog.Log, dynamicPath string,
 			addErrorf("account %q: %s", accName, fmt.Sprintf(format, args...))
 		}
 
-		var err error
-		acc.DNSDomain, err = dns.ParseDomain(acc.Domain)
-		if err != nil {
-			addAccountErrorf("parsing domain %s: %s", acc.Domain, err)
+		if acc.Domain != "" {
+			var err error
+			acc.DNSDomain, err = dns.ParseDomain(acc.Domain)
+			if err != nil {
+				addAccountErrorf("parsing domain %s: %s", acc.Domain, err)
+			}
 		}
 
 		if strings.EqualFold(acc.RejectsMailbox, "Inbox") {
@@ -1553,6 +1559,27 @@ func prepareDynamicConfig(ctx context.Context, log mlog.Log, dynamicPath string,
 			}
 		}
 
+		if rp := acc.WebhookPolicy; rp != nil {
+			rp.BlockPrefixes = nil
+			for _, s := range rp.BlockNetworks {
+				prefix, err := netip.ParsePrefix(s)
+				if err != nil {
+					addAccountErrorf("parsing webhook policy blocked network %q: %v", s, err)
+				} else {
+					rp.BlockPrefixes = append(rp.BlockPrefixes, prefix)
+				}
+			}
+			rp.AllowPrefixes = nil
+			for _, s := range rp.AllowNetworks {
+				prefix, err := netip.ParsePrefix(s)
+				if err != nil {
+					addAccountErrorf("parsing webhook policy allowed network %q: %v", s, err)
+				} else {
+					rp.AllowPrefixes = append(rp.AllowPrefixes, prefix)
+				}
+			}
+		}
+
 		// todo deprecated: only localpart as keys for Destinations, we are replacing them with full addresses. if domains.conf is written, we won't have to do this again.
 		replaceLocalparts := map[string]string{}
 
@@ -1653,6 +1680,21 @@ func prepareDynamicConfig(ctx context.Context, log mlog.Log, dynamicPath string,
 					if strings.ToLower(k) != k {
 						addRulesetErrorf("header field %q must only have lower case characters", k)
 					}
+					// Keys are written as-is to domains.conf, so must not contain newlines, and
+					// must parse back to the same key.
+					for _, c := range k {
+						if c < ' ' || c == 0x7f {
+							addRulesetErrorf("header field %q cannot contain control characters (including newlines)", k)
+							break
+						}
+					}
+					if k == "" {
+						addRulesetErrorf("header field cannot be empty")
+					} else if strings.Contains(k, ":") {
+						addRulesetErrorf("header field %q cannot contain a colon (use a capturing group instead of (?:...))", k)
+					} else if strings.HasPrefix(strings.TrimSpace(k), "#") {
+						addRulesetErrorf("header field %q cannot start with #", k)
+					}
 					if strings.ToLower(v) != v {
 						addRulesetErrorf("header value %q must only have lower case characters", v)
 					}
@@ -1727,6 +1769,10 @@ func prepareDynamicConfig(ctx context.Context, log mlog.Log, dynamicPath string,
 			} else {
 				if err != nil {
 					addDestErrorf("invalid localpart %q", addrName)
+					continue
+				}
+				if acc.Domain == "" {
+					addDestErrorf("missing (deprecated) account default domain for localpart-only address")
 					continue
 				}
 				address = smtp.NewAddress(localpart, acc.DNSDomain)

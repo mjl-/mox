@@ -20,7 +20,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/mjl-/bstore"
+	"xmjl.nl/bstore"
 
 	"github.com/mjl-/mox/admin"
 	"github.com/mjl-/mox/config"
@@ -426,8 +426,8 @@ func servectlcmd(ctx context.Context, xctl *ctl, cid int64, shutdown func()) {
 		/* protocol:
 		> "queueholdrulesadd"
 		> account
-		> senderdomainstr
-		> recipientdomainstr
+		> senderdomainstr or empty
+		> recipientdomainstr or empty
 		< "ok" or error
 		*/
 		var hr queue.HoldRule
@@ -435,10 +435,14 @@ func servectlcmd(ctx context.Context, xctl *ctl, cid int64, shutdown func()) {
 		senderdomstr := xctl.xread()
 		rcptdomstr := xctl.xread()
 		var err error
-		hr.SenderDomain, err = dns.ParseDomain(senderdomstr)
-		xctl.xcheck(err, "parsing sender domain")
-		hr.RecipientDomain, err = dns.ParseDomain(rcptdomstr)
-		xctl.xcheck(err, "parsing recipient domain")
+		if senderdomstr != "" {
+			hr.SenderDomain, err = dns.ParseDomain(senderdomstr)
+			xctl.xcheck(err, "parsing sender domain")
+		}
+		if rcptdomstr != "" {
+			hr.RecipientDomain, err = dns.ParseDomain(rcptdomstr)
+			xctl.xcheck(err, "parsing recipient domain")
+		}
 		hr, err = queue.HoldRuleAdd(ctx, log, hr)
 		xctl.xcheck(err, "add hold rule")
 		xctl.xwriteok()
@@ -665,7 +669,7 @@ func servectlcmd(ctx context.Context, xctl *ctl, cid int64, shutdown func()) {
 				result = "success"
 			}
 			sender, err := qm.Sender()
-			xcheckf(err, "parsing sender")
+			xctl.xcheck(err, "parsing sender")
 			fmt.Fprintf(xw, "%5d %s %s from:%s to:%s last %s error %q\n", qm.ID, qm.Queued.Format(time.RFC3339), result, sender.LogString(), qm.Recipient().LogString(), lastAttempt, qm.LastResult().Error)
 		}
 		if len(qmsgs) == 0 {

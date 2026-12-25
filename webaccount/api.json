@@ -639,6 +639,14 @@
 					]
 				},
 				{
+					"Name": "WebhookPolicy",
+					"Docs": "",
+					"Typewords": [
+						"nullable",
+						"RequestPolicy"
+					]
+				},
+				{
 					"Name": "FromIDLoginAddresses",
 					"Docs": "",
 					"Typewords": [
@@ -850,6 +858,42 @@
 					"Name": "Authorization",
 					"Docs": "",
 					"Typewords": [
+						"string"
+					]
+				}
+			]
+		},
+		{
+			"Name": "RequestPolicy",
+			"Docs": "",
+			"Fields": [
+				{
+					"Name": "BlockLoopback",
+					"Docs": "",
+					"Typewords": [
+						"bool"
+					]
+				},
+				{
+					"Name": "BlockPrivate",
+					"Docs": "",
+					"Typewords": [
+						"bool"
+					]
+				},
+				{
+					"Name": "BlockNetworks",
+					"Docs": "",
+					"Typewords": [
+						"[]",
+						"string"
+					]
+				},
+				{
+					"Name": "AllowNetworks",
+					"Docs": "",
+					"Typewords": [
+						"[]",
 						"string"
 					]
 				}

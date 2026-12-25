@@ -23,7 +23,7 @@ import (
 	"github.com/prometheus/client_golang/prometheus"
 	"github.com/prometheus/client_golang/prometheus/promauto"
 
-	"github.com/mjl-/bstore"
+	"xmjl.nl/bstore"
 
 	"github.com/mjl-/mox/config"
 	"github.com/mjl-/mox/dns"
@@ -315,14 +315,14 @@ type MsgRetired struct {
 
 // Sender of message as used in MAIL FROM.
 func (m MsgRetired) Sender() (path smtp.Path, err error) {
-	path.Localpart = m.RecipientLocalpart
+	path.Localpart = m.SenderLocalpart
 	if strings.HasPrefix(m.SenderDomainStr, "[") && strings.HasSuffix(m.SenderDomainStr, "]") {
 		s := m.SenderDomainStr[1 : len(m.SenderDomainStr)-1]
 		path.IPDomain.IP = net.ParseIP(s)
 		if path.IPDomain.IP == nil {
 			err = fmt.Errorf("parsing ip address %q: %v", s, err)
 		}
-	} else {
+	} else if m.SenderDomainStr != "" {
 		path.IPDomain.Domain, err = dns.ParseDomain(m.SenderDomainStr)
 	}
 	return

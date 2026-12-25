@@ -13,7 +13,7 @@ import (
 	"sort"
 	"time"
 
-	"github.com/mjl-/bstore"
+	"xmjl.nl/bstore"
 
 	"github.com/mjl-/mox/junk"
 	"github.com/mjl-/mox/message"
@@ -517,7 +517,7 @@ func (x XOps) MessageMoveTx(ctx context.Context, log mlog.Log, acc *store.Accoun
 
 		err = moxio.LinkOrCopy(log, dstPath, acc.MessagePath(nm.ID), nil, false)
 		x.Checkf(ctx, err, "duplicating message in old mailbox for current sessions")
-		newIDs = append(newIDs, nm.ID)
+		newIDs = append(newIDs, om.ID)
 		// We don't sync the directory. In case of a crash and files disappearing, the
 		// eraser will simply not find the file at next startup.
 

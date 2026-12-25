@@ -1,5 +1,6 @@
 package message
 
+// todo: implement a Writer that parses the message as it comes in, to be used by smtpserver and imapserver when delivering/appending a message. so we don't need to access the bytes multiple times.
 // todo: allow more invalid content-type values, we now stop parsing on: empty media type (eg "content-type: ; name=..."), empty value for property (eg "charset=", missing quotes for characters that should be quoted (eg boundary containing "=" but without quotes), duplicate properties (two charsets), empty pairs (eg "text/html;;").
 // todo: should we be forgiving when closing boundary in multipart message is missing? seems like spam messages do this...
 // todo: should we allow base64 messages where a line starts with a space? and possibly more whitespace. is happening in messages. coreutils base64 accepts it, encoding/base64 does not.
@@ -20,6 +21,7 @@ import (
 	"net/mail"
 	"net/textproto"
 	"strings"
+	"sync"
 	"time"
 	"unicode"
 
@@ -36,6 +38,7 @@ var Pedantic bool
 var (
 	ErrBadContentType = errors.New("bad content-type")
 	ErrHeader         = errors.New("bad message header")
+	ErrMaxDepth       = errors.New("maximum MIME parsing depth exceeded")
 )
 
 var (
@@ -48,6 +51,10 @@ var (
 	errBareCR                 = errors.New("invalid bare carriage return")
 	errUnexpectedEOF          = errors.New("unexpected eof")
 )
+
+// maxMIMEDepth counts the top-level message as level 1, and includes both
+// multipart children and embedded message/rfc822 and message/global messages.
+const maxMIMEDepth = 100
 
 // If set, during tests, attempts to reparse a part will cause an error, because sequentially reading parts should not lead to reparsing.
 var enforceSequential bool
@@ -88,6 +95,7 @@ type Part struct {
 	parent          *Part                // Parent part, for getting bound from, and setting nextBoundOffset when a part has finished reading. Only for subparts, not top-level parts.
 	bound           []byte               // Only set if valid multipart with boundary, includes leading --, excludes \r\n.
 	strict          bool                 // If set, valid crlf line endings are verified when reading body.
+	depth           int                  // MIME tree level during parsing, with the top-level message at 1.
 }
 
 // todo: have all Content* fields in Part?
@@ -116,13 +124,17 @@ type Address struct {
 }
 
 // Parse reads the headers of the mail message and returns a part.
-// A part provides access to decoded and raw contents of a message and its multiple parts.
+//
+// Parsing is limited to 100 MIME tree levels, counting the top-level message as
+// level 1 and including embedded messages. The limit is enforced as parts are
+// parsed. A part provides access to decoded and raw contents of a message and its
+// multiple parts.
 //
 // If strict is set, fewer attempts are made to continue parsing when errors are
 // encountered, such as with invalid content-type headers or bare carriage returns.
 func Parse(elog *slog.Logger, strict bool, r io.ReaderAt) (Part, error) {
 	log := mlog.New("message", elog)
-	return newPart(log, strict, r, 0, nil)
+	return newPart(log, strict, r, 0, nil, 1)
 }
 
 // EnsurePart parses a part as with Parse, but ensures a usable part is always
@@ -191,12 +203,103 @@ func (p *Part) SetReaderAt(r io.ReaderAt) {
 // SetMessageReaderAt sets a reader on p.Message, which must be non-nil.
 func (p *Part) SetMessageReaderAt() error {
 	// todo: if p.Message does not contain any non-identity content-transfer-encoding, we should set an offsetReader of p.Message, recursively.
-	buf, err := io.ReadAll(p.Reader())
-	if err != nil {
-		return err
-	}
-	p.Message.SetReaderAt(bytes.NewReader(buf))
+	rr := &cacheReaderAt{r: &restartReader{newReader: p.Reader}}
+	p.Message.SetReaderAt(rr)
 	return nil
+}
+
+// cacheReaderAt wraps an io.ReaderAt, remembering its last read and returning data
+// from that buffer where possible. Used along with restartReader, to prevent a
+// restart when a read went beyond a part and is requested again when parsing the
+// next part.
+type cacheReaderAt struct {
+	sync.Mutex
+	r      io.ReaderAt
+	buf    []byte // Data last read, starts at bufoff in r.
+	bufoff int64  // Starting offset of buf in r.
+}
+
+// ReadAt implements io.ReaderAt.
+func (r *cacheReaderAt) ReadAt(p []byte, off int64) (int, error) {
+	r.Lock()
+	defer r.Unlock()
+
+	var nb int // Number of bytes read from buf.
+
+	if off >= r.bufoff && off < r.bufoff+int64(len(r.buf)) {
+		s := int(off - r.bufoff)
+		nb = copy(p, r.buf[s:])
+		p = p[nb:]
+		off += int64(nb)
+		if len(p) == 0 {
+			return nb, nil
+		}
+	}
+
+	n, err := r.r.ReadAt(p, off)
+	if n > 0 {
+		o := copy(r.buf, p[:n])
+		r.buf = r.buf[:o]
+		r.buf = append(r.buf, p[o:n]...)
+		r.bufoff = off
+	}
+	return nb + n, err
+}
+
+// restartReader makes an io.ReaderAt out of an io.Reader. It keeps track of the
+// current position in the reader. For a ReadAt beyond the current reader's offset,
+// data is read and discarded to position the reader at the requested offset. For a
+// ReadAt before the current reader's offset, a new reader is created, and data is
+// read and discarded to position the reader at the requested offset.
+type restartReader struct {
+	newReader func() io.Reader
+
+	sync.Mutex
+	r      io.Reader
+	offset int64 // Current position in r.
+	eof    bool  // Set when we've seen eof when reading from r.
+}
+
+// ReadAt implements io.ReaderAt.
+func (r *restartReader) ReadAt(p []byte, off int64) (int, error) {
+	r.Lock()
+	defer r.Unlock()
+
+	if off < r.offset || r.r == nil {
+		if r.r != nil && enforceSequential {
+			panic("access not sequential")
+		}
+		r.r = r.newReader()
+		r.offset = 0
+		r.eof = false
+	} else if r.eof {
+		return 0, io.EOF
+	}
+	if skip := off - r.offset; skip > 0 {
+		skipped, err := io.Copy(io.Discard, io.LimitReader(r.r, skip))
+		if skipped > 0 {
+			r.offset += skipped
+		} else if skipped < skip && err == nil {
+			err = io.EOF
+		}
+		if err != nil {
+			if err == io.EOF {
+				r.eof = true
+			}
+			return 0, err
+		}
+	}
+	n, err := io.ReadFull(r.r, p)
+	if n > 0 {
+		r.offset += int64(n)
+	}
+	if err == io.ErrUnexpectedEOF {
+		err = io.EOF
+	}
+	if err == io.EOF {
+		r.eof = true
+	}
+	return n, err
 }
 
 // Walk through message, decoding along the way, and collecting mime part offsets and sizes, and line counts.
@@ -205,13 +308,11 @@ func (p *Part) Walk(elog *slog.Logger, parent *Part) error {
 
 	if len(p.bound) == 0 {
 		if p.MediaType == "MESSAGE" && (p.MediaSubType == "RFC822" || p.MediaSubType == "GLOBAL") {
-			// todo: don't read whole submessage in memory...
-			buf, err := io.ReadAll(p.Reader())
-			if err != nil {
-				return err
+			if p.depth >= maxMIMEDepth {
+				return ErrMaxDepth
 			}
-			br := bytes.NewReader(buf)
-			mp, err := Parse(log.Logger, p.strict, br)
+			rr := &cacheReaderAt{r: &restartReader{newReader: p.Reader}}
+			mp, err := newPart(log, p.strict, rr, 0, nil, p.depth+1)
 			if err != nil {
 				return fmt.Errorf("parsing embedded message: %w", err)
 			}
@@ -220,7 +321,11 @@ func (p *Part) Walk(elog *slog.Logger, parent *Part) error {
 				// message. This is quite common because MTA's sometimes just truncate the original
 				// message in a place that makes the message invalid.
 				if errors.Is(err, errUnexpectedEOF) && !Pedantic && parent != nil && len(parent.Parts) >= 3 && p == &parent.Parts[2] && parent.MediaType == "MULTIPART" && parent.MediaSubType == "REPORT" {
-					mp, err = fallbackPart(mp, br, int64(len(buf)))
+					size, err := io.Copy(io.Discard, p.Reader())
+					if err != nil {
+						return fmt.Errorf("reading embedded message part for size: %w", err)
+					}
+					mp, err = fallbackPart(mp, rr, size)
 					if err != nil {
 						return fmt.Errorf("parsing invalid embedded message: %w", err)
 					}
@@ -257,8 +362,12 @@ func (p *Part) String() string {
 
 // newPart parses a new part, which can be the top-level message.
 // offset is the bound offset for parts, and the start of message for top-level messages. parent indicates if this is a top-level message or sub-part.
+// depth is the MIME tree level, including embedded messages whose parent is nil.
 // If an error occurs, p's exported values can still be relevant. EnsurePart uses these values.
-func newPart(log mlog.Log, strict bool, r io.ReaderAt, offset int64, parent *Part) (p Part, rerr error) {
+func newPart(log mlog.Log, strict bool, r io.ReaderAt, offset int64, parent *Part, depth int) (p Part, rerr error) {
+	if depth > maxMIMEDepth {
+		return p, ErrMaxDepth
+	}
 	if r == nil {
 		panic("nil reader")
 	}
@@ -268,6 +377,7 @@ func newPart(log mlog.Log, strict bool, r io.ReaderAt, offset int64, parent *Par
 		r:              r,
 		parent:         parent,
 		strict:         strict,
+		depth:          depth,
 	}
 
 	b := &bufAt{strict: strict, r: r, offset: offset}
@@ -564,7 +674,7 @@ func (p *Part) ParseNextPart(elog *slog.Logger) (*Part, error) {
 			panic("access not sequential")
 		}
 		// Set nextBoundOffset by fully reading the last part.
-		last, err := newPart(log, p.strict, p.r, p.lastBoundOffset, p)
+		last, err := newPart(log, p.strict, p.r, p.lastBoundOffset, p, p.depth+1)
 		if err != nil {
 			return nil, err
 		}
@@ -608,7 +718,7 @@ func (p *Part) ParseNextPart(elog *slog.Logger) (*Part, error) {
 	boundOffset := p.nextBoundOffset
 	p.lastBoundOffset = boundOffset
 	p.nextBoundOffset = -1
-	np, err := newPart(log, p.strict, p.r, boundOffset, p)
+	np, err := newPart(log, p.strict, p.r, boundOffset, p, p.depth+1)
 	if err != nil {
 		return nil, err
 	}
@@ -817,9 +927,8 @@ func (p *Part) RawReader() io.Reader {
 	if p.EndOffset >= 0 {
 		return &crlfReader{strict: p.strict, r: io.NewSectionReader(p.r, p.BodyOffset, p.EndOffset-p.BodyOffset)}
 	}
-	p.RawLineCount = 0
 	if p.parent == nil {
-		return &offsetReader{p, p.BodyOffset, p.strict, true, false, 0}
+		return &offsetReader{p, p.BodyOffset, p.strict, true, false, 0, 0}
 	}
 	return &boundReader{p: p, b: &bufAt{strict: p.strict, r: p.r, offset: p.BodyOffset}, prevlf: true}
 }
@@ -964,15 +1073,16 @@ func (b *bufAt) PeekByte() (byte, error) {
 	return b.buf[0], nil
 }
 
-// offsetReader reads from p.r starting from offset, and RawLineCount on p.
+// offsetReader reads from p.r starting from offset, and sets RawLineCount on p.
 // offsetReader validates lines end with \r\n.
 type offsetReader struct {
-	p          *Part
-	offset     int64
-	strict     bool
-	prevlf     bool
-	prevcr     bool
-	linelength int
+	p            *Part
+	offset       int64
+	strict       bool
+	prevlf       bool
+	prevcr       bool
+	linelength   int
+	rawLineCount int64
 }
 
 func (r *offsetReader) Read(buf []byte) (int, error) {
@@ -986,7 +1096,7 @@ func (r *offsetReader) Read(buf []byte) (int, error) {
 
 		for _, c := range buf[:n] {
 			if r.prevlf {
-				r.p.RawLineCount++
+				r.rawLineCount++
 			}
 			if err == nil || err == io.EOF {
 				if c == '\n' && !r.prevcr {
@@ -1006,6 +1116,7 @@ func (r *offsetReader) Read(buf []byte) (int, error) {
 		}
 	}
 	if err == io.EOF {
+		r.p.RawLineCount = r.rawLineCount
 		r.p.EndOffset = r.offset
 	}
 	return n, err
@@ -1016,12 +1127,13 @@ var crlf = []byte("\r\n")
 // boundReader is a reader that stops at a closing multipart boundary.
 // boundReader ensures lines end with crlf through its use of bufAt.
 type boundReader struct {
-	p      *Part
-	b      *bufAt
-	buf    []byte // Data from previous line, to be served first.
-	nbuf   int    // Number of valid bytes in buf.
-	crlf   []byte // Possible crlf, to be returned if we do not yet encounter a boundary.
-	prevlf bool   // If last char returned was a newline. For counting lines.
+	p            *Part
+	b            *bufAt
+	buf          []byte // Data from previous line, to be served first.
+	nbuf         int    // Number of valid bytes in buf.
+	crlf         []byte // Possible crlf, to be returned if we do not yet encounter a boundary.
+	prevlf       bool   // If last char returned was a newline. For counting lines.
+	rawLineCount int64
 }
 
 func (b *boundReader) Read(buf []byte) (count int, rerr error) {
@@ -1030,10 +1142,13 @@ func (b *boundReader) Read(buf []byte) (count int, rerr error) {
 		if count > 0 {
 			for _, c := range origBuf[:count] {
 				if b.prevlf {
-					b.p.RawLineCount++
+					b.rawLineCount++
 				}
 				b.prevlf = c == '\n'
 			}
+		}
+		if rerr == io.EOF {
+			b.p.RawLineCount = b.rawLineCount
 		}
 	}()
 

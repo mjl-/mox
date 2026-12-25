@@ -22,7 +22,7 @@ import (
 	"sort"
 	"time"
 
-	"github.com/mjl-/bstore"
+	"xmjl.nl/bstore"
 
 	"github.com/mjl-/mox/message"
 	"github.com/mjl-/mox/mlog"
