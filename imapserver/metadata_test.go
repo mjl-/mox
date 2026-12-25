@@ -111,6 +111,19 @@ func testMetadata(t *testing.T, uidonly bool) {
 		},
 	})
 
+	// Standard (non-synchronizing) literals are strings.
+	for _, lit := range []string{"{5+}\r\nhello"} {
+		tc.transactf("ok", "setmetadata inbox (/private/comment %s)", lit)
+		tc.transactf("ok", `getmetadata inbox (/private/comment)`)
+		tc.xuntagged(imapclient.UntaggedMetadataAnnotations{
+			Mailbox: "Inbox",
+			Annotations: []imapclient.Annotation{
+				{Key: "/private/comment", IsString: true, Value: []byte("hello")},
+			},
+		})
+	}
+	tc.transactf("ok", "setmetadata inbox (/private/comment ~{4+}\r\ntest)")
+
 	// Request with a maximum size, we don't get anything larger.
 	tc.transactf("ok", `setmetadata inbox (/private/another "longer")`)
 	tc.transactf("ok", `getmetadata (maxsize 4) inbox (/private/comment /private/another)`)
