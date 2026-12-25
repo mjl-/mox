@@ -1007,7 +1007,7 @@ func (p *parser) xmetadataKeyValue() (key string, isString bool, value []byte) {
 		value = p.conn.xreadliteral(size, sync)
 		line := p.conn.xreadline(false)
 		p.orig, p.upper, p.o = line, toUpper(line), 0
-	} else if p.hasPrefix(`"`) {
+	} else if p.hasPrefix(`"`) || p.hasPrefix("{") {
 		value = []byte(p.xstring())
 		isString = true
 	} else if p.take("NIL") {
