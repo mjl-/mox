@@ -306,7 +306,7 @@ func testFetch(t *testing.T, uidonly bool) {
 		RespAttr: "BODYSTRUCTURE",
 		Body: imapclient.BodyTypeMpart{
 			Bodies: []any{
-				imapclient.BodyTypeBasic{BodyFields: imapclient.BodyFields{Octets: 275}, Ext: &bodyext1},
+				imapclient.BodyTypeText{MediaType: "TEXT", MediaSubtype: "PLAIN", BodyFields: imapclient.BodyFields{Params: [][2]string{{"CHARSET", "US-ASCII"}}, Octets: 275}, Lines: 7, Ext: &bodyext1},
 				imapclient.BodyTypeText{MediaType: "TEXT", MediaSubtype: "PLAIN", BodyFields: imapclient.BodyFields{Params: [][2]string{{"CHARSET", "US-ASCII"}}, Octets: 114}, Lines: 3, Ext: &bodyext1},
 				imapclient.BodyTypeMpart{
 					Bodies: []any{
@@ -559,6 +559,45 @@ Content-Location: http://localhost
 		tc.transactf("ok", "fetch 1 rfc822")
 		tc.xuntagged(tc.untaggedFetch(1, 1, rfc1))
 	}
+
+	tc.client.Logout()
+}
+
+func TestFetchDefaultContentType(t *testing.T) {
+	tc := start(t, false)
+	defer tc.close()
+
+	tc.login("mjl@mox.example", password0)
+	tc.client.Enable(imapclient.CapIMAP4rev2)
+	received, err := time.Parse(time.RFC3339, "2022-11-16T10:01:00+01:00")
+	tc.check(err, "parse time")
+	msg := "MIME-Version: 1.0\r\n\r\nhello\r\n"
+	tc.client.Append("inbox", makeAppendTime(msg, received))
+	tc.client.Select("inbox")
+
+	bodyext := &imapclient.BodyExtension1Part{
+		Disposition:       new((*string)(nil)),
+		DispositionParams: new([][2]string(nil)),
+		Language:          new([]string(nil)),
+		Location:          new((*string)(nil)),
+	}
+	body := imapclient.BodyTypeText{
+		MediaType:    "TEXT",
+		MediaSubtype: "PLAIN",
+		BodyFields: imapclient.BodyFields{
+			Params: [][2]string{{"CHARSET", "US-ASCII"}},
+			Octets: 7,
+		},
+		Lines: 1,
+	}
+	bodystructure := body
+	bodystructure.Ext = bodyext
+
+	tc.transactf("ok", "fetch 1 bodystructure")
+	tc.xuntagged(tc.untaggedFetch(1, 1, imapclient.FetchBodystructure{RespAttr: "BODYSTRUCTURE", Body: bodystructure}))
+
+	tc.transactf("ok", "fetch 1 body")
+	tc.xuntagged(tc.untaggedFetch(1, 1, imapclient.FetchBodystructure{RespAttr: "BODY", Body: body}))
 
 	tc.client.Logout()
 }

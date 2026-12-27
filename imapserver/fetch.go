@@ -1088,27 +1088,37 @@ func xbodystructure(log mlog.Log, p *message.Part, extensible bool) token {
 		return r
 	}
 
+	mediaType := p.MediaType
+	mediaSubType := p.MediaSubType
+	params := bodyFldParams(p)
+	if mediaType == "" {
+		// ../rfc/2045:741 No Content-Type defaults to text/plain; charset=us-ascii.
+		mediaType = "TEXT"
+		mediaSubType = "PLAIN"
+		params = listspace{string0("CHARSET"), string0("US-ASCII")}
+	}
+
 	// ../rfc/9051:6355
 	var r listspace
-	if p.MediaType == "TEXT" {
+	if mediaType == "TEXT" {
 		// ../rfc/9051:6404 ../rfc/9051:6418
 		r = listspace{
-			dquote("TEXT"), string0(p.MediaSubType), // ../rfc/9051:6739
+			dquote("TEXT"), string0(mediaSubType), // ../rfc/9051:6739
 			// ../rfc/9051:6376
-			bodyFldParams(p), // ../rfc/9051:6401
+			params, // ../rfc/9051:6401
 			nilOrString(p.ContentID),
 			nilOrString(p.ContentDescription),
 			bodyFldEnc(p.ContentTransferEncoding),
 			number(p.EndOffset - p.BodyOffset),
 			number(p.RawLineCount),
 		}
-	} else if p.MediaType == "MESSAGE" && (p.MediaSubType == "RFC822" || p.MediaSubType == "GLOBAL") {
+	} else if mediaType == "MESSAGE" && (mediaSubType == "RFC822" || mediaSubType == "GLOBAL") {
 		// ../rfc/9051:6415
 		// note: we don't have to prepare p.Message for reading, because we aren't going to read from it.
 		r = listspace{
-			dquote("MESSAGE"), dquote(p.MediaSubType), // ../rfc/9051:6732
+			dquote("MESSAGE"), dquote(mediaSubType), // ../rfc/9051:6732
 			// ../rfc/9051:6376
-			bodyFldParams(p), // ../rfc/9051:6401
+			params, // ../rfc/9051:6401
 			nilOrString(p.ContentID),
 			nilOrString(p.ContentDescription),
 			bodyFldEnc(p.ContentTransferEncoding),
@@ -1119,17 +1129,17 @@ func xbodystructure(log mlog.Log, p *message.Part, extensible bool) token {
 		}
 	} else {
 		var media token
-		switch p.MediaType {
+		switch mediaType {
 		case "APPLICATION", "AUDIO", "IMAGE", "FONT", "MESSAGE", "MODEL", "VIDEO":
-			media = dquote(p.MediaType)
+			media = dquote(mediaType)
 		default:
-			media = string0(p.MediaType)
+			media = string0(mediaType)
 		}
 		// ../rfc/9051:6404 ../rfc/9051:6407
 		r = listspace{
-			media, string0(p.MediaSubType), // ../rfc/9051:6723
+			media, string0(mediaSubType), // ../rfc/9051:6723
 			// ../rfc/9051:6376
-			bodyFldParams(p), // ../rfc/9051:6401
+			params, // ../rfc/9051:6401
 			nilOrString(p.ContentID),
 			nilOrString(p.ContentDescription),
 			bodyFldEnc(p.ContentTransferEncoding),
