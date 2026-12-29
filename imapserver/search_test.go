@@ -120,6 +120,9 @@ func testSearch(t *testing.T, uidonly bool) {
 	tc.transactf("ok", "uid search all")
 	tc.xsearch(5, 6, 7)
 
+	tc.transactf("ok", `uid search sentsince 1-Jan-2022`)
+	tc.xsearch(6, 7)
+
 	esearchall := func(ss string) imapclient.UntaggedEsearch {
 		return imapclient.UntaggedEsearch{All: esearchall0(ss)}
 	}
@@ -262,6 +265,9 @@ func testSearch(t *testing.T, uidonly bool) {
 		tc.xsearch(1)
 
 		tc.transactf("ok", `search sentsince 6-Feb-1994`)
+		tc.xsearch(1, 2, 3)
+
+		tc.transactf("ok", `search sentsince 7-Feb-1994`)
 		tc.xsearch(1, 2, 3)
 
 		tc.transactf("ok", `search smaller 9999999`)

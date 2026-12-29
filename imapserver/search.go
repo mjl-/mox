@@ -900,7 +900,7 @@ func (s *search) match0(sk searchKey) bool {
 		case "SENTON":
 			return dt == skdt
 		case "SENTSINCE":
-			return dt > skdt
+			return dt >= skdt
 		}
 		panic("missing case")
 	}
