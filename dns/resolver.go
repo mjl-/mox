@@ -49,7 +49,7 @@ func WithPackage(resolver Resolver, name string) Resolver {
 	r, ok := resolver.(StrictResolver)
 	if ok && r.Pkg == "" {
 		nr := r
-		r.Pkg = name
+		nr.Pkg = name
 		return nr
 	}
 	return resolver
