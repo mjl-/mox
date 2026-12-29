@@ -874,6 +874,14 @@ const account = async (name: string) => {
 	let firstTimeSenderDelay: HTMLInputElement
 	let noCustomPassword: HTMLInputElement
 
+	let fieldsetWebhookPolicy: HTMLFieldSetElement
+	let webhookPolicyWarning: HTMLElement
+	let webhookPolicyHave: HTMLInputElement
+	let blockNetworks: HTMLTextAreaElement
+	let blockLoopback: HTMLInputElement
+	let blockPrivate: HTMLInputElement
+	let allowNetworks: HTMLTextAreaElement
+
 	let formPassword: HTMLFormElement
 	let fieldsetPassword: HTMLFieldSetElement
 	let password: HTMLInputElement
@@ -1053,6 +1061,69 @@ const account = async (name: string) => {
 				e.preventDefault()
 				await check(fieldsetSettings, (async () => await client.AccountSettingsSave(name, parseInt(maxOutgoingMessagesPerDay.value) || 0, parseInt(maxFirstTimeRecipientsPerDay.value) || 0, xparseSize(quotaMessageSize.value), firstTimeSenderDelay.checked, noCustomPassword.checked))())
 			},
+		),
+		dom.br(),
+		dom.h2('Webhook request policy', attr.title('Policy for outgoing connections for webhooks for this account. For blocking access to internal networks. If no policy is set, all outgoing connections are allowed. Requests to link-local and multicast IPs are always blocked.')),
+		webhookPolicyWarning=dom.p(config?.WebhookPolicy ? style({display: 'none'}) : [], inlineBox(yellow, 'Warning: Without a webhook request policy, webhooks can connect to private/loopback IPs. Consider enabling a policy.')),
+		dom.form(
+			async function submit(e: SubmitEvent) {
+				e.stopPropagation()
+				e.preventDefault()
+				let reqPol: api.RequestPolicy | null = null
+				if (webhookPolicyHave.checked) {
+					reqPol = {
+						BlockLoopback: blockLoopback.checked,
+						BlockPrivate: blockPrivate.checked,
+						BlockNetworks: blockNetworks.value.split('\n').map(s => s.trim()).filter(s => s),
+						AllowNetworks: allowNetworks.value.split('\n').map(s => s.trim()).filter(s => s),
+					}
+				}
+				await check(fieldsetWebhookPolicy, client.AccountWebhookPolicySave(name, reqPol))
+				window.location.reload() // todo: update account and rerender.
+			},
+			dom.label(
+				style({display: 'inline-block', verticalAlign: 'top'}),
+				webhookPolicyHave=dom.input(attr.type('checkbox'), config?.WebhookPolicy ? attr.checked('') : [], function change() {
+					fieldsetWebhookPolicy.disabled = !webhookPolicyHave.checked
+					webhookPolicyWarning.style.display = webhookPolicyHave.checked ? 'none' : ''
+				}),
+				' ',
+				dom.span('Enable webhook request policy'),
+			),
+			' ',
+			fieldsetWebhookPolicy=dom.fieldset(
+				style({display: 'inline'}),
+				config?.WebhookPolicy ? [] : attr.disabled(''),
+				dom.label(
+					style({display: 'inline-block', verticalAlign: 'top'}),
+					blockLoopback=dom.input(attr.type('checkbox'), config?.WebhookPolicy?.BlockLoopback ? attr.checked('') : []),
+					' ',
+					dom.span('Block loopback IPs', attr.title('If set, requests to loopback IP networks are blocked: 127.0.0.0/8, ::1.')),
+				), ' ',
+				dom.label(
+					style({display: 'inline-block', verticalAlign: 'top'}),
+					blockPrivate=dom.input(attr.type('checkbox'), config?.WebhookPolicy?.BlockPrivate ? attr.checked('') : []),
+					' ',
+					dom.span('Block private IPs', attr.title('If set, requests to internal IP networks are blocked: 10.0.0.0/8, 172.16.0.0/12, 192.168.0.0/16, and fc00::/7.')),
+				), ' ',
+				dom.label(
+					style({display: 'inline-block', verticalAlign: 'top'}),
+					dom.span('Block networks', attr.title('One network per line. Requests to IPs matching these networks are blocked. Example: 127.0.0.1/8.')),
+					dom.br(),
+					blockNetworks=dom.textarea((config?.WebhookPolicy?.BlockNetworks || []).join('\n'), attr.rows(''+Math.max(3, 1+(config?.WebhookPolicy?.BlockNetworks || []).length))),
+				), ' ',
+				dom.label(
+					style({display: 'inline-block', verticalAlign: 'top'}),
+					dom.span('Allow networks', attr.title('One network per line. If non-empty, only requests to IPs matching these networks are allowed, and all others are blocked. If an IP address also matches a block rule, it is still blocked. Example: 192.168.0.0/16.')),
+					dom.br(),
+					allowNetworks=dom.textarea((config?.WebhookPolicy?.AllowNetworks || []).join('\n'), attr.rows(''+Math.max(3, 1+(config?.WebhookPolicy?.AllowNetworks || []).length))),
+				),
+			),
+			dom.div(
+				style({marginTop: '1ex'}),
+				dom.submitbutton('Save'),
+			),
+
 		),
 		dom.br(),
 		dom.h2('Set new password'),

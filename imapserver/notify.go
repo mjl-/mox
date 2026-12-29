@@ -5,7 +5,7 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/mjl-/bstore"
+	"xmjl.nl/bstore"
 
 	"github.com/mjl-/mox/store"
 )

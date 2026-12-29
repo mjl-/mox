@@ -16,6 +16,7 @@ import (
 	"log/slog"
 	"net"
 	"net/http"
+	"net/http/httputil"
 	"net/textproto"
 	"net/url"
 	"os"
@@ -483,7 +484,28 @@ func HandleForward(h *config.WebForward, w http.ResponseWriter, r *http.Request,
 	}
 
 	// ReverseProxy will append any remaining path to the configured target URL.
-	proxy := newSingleHostReverseProxy(h.TargetURL)
+	proxy := &httputil.ReverseProxy{
+		Rewrite: func(preq *httputil.ProxyRequest) {
+			// ReverseProxy removed query parameters it cannot parse, e.g. with a semicolon or a
+			// bare percent sign. We don't interpret the query, the backend gets it unmodified.
+			preq.Out.URL.RawQuery = preq.In.URL.RawQuery
+
+			preq.SetURL(h.TargetURL)
+			// SetURL makes the outgoing request use the host of the target URL. We send the
+			// original Host header, backends can use it to select a virtual host.
+			preq.Out.Host = preq.In.Host
+			// If target URL does not have a path, SetURL appended a slash if the original
+			// request did not have a slash. Revert that by just using the exact request path.
+			if h.TargetURL.Path == "" {
+				preq.Out.URL.Path, preq.Out.URL.RawPath = preq.In.URL.Path, preq.In.URL.RawPath
+			} else if preq.In.URL.Path == "" {
+				// Same, for when StripPath left nothing to add to the path of the target URL.
+				preq.Out.URL.Path, preq.Out.URL.RawPath = h.TargetURL.Path, h.TargetURL.RawPath
+			}
+
+			preq.SetXForwarded()
+		},
+	}
 	proxy.FlushInterval = time.Duration(-1) // Flush after each write.
 	proxy.ErrorLog = golog.New(mlog.LogWriter(mlog.New("net/http/httputil", nil).WithContext(r.Context()), mlog.LevelDebug, "reverseproxy error"), "", 0)
 	proxy.ErrorHandler = func(w http.ResponseWriter, r *http.Request, err error) {

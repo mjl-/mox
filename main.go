@@ -43,9 +43,9 @@ import (
 	"github.com/mjl-/adns"
 
 	"github.com/mjl-/autocert"
-	"github.com/mjl-/bstore"
-	"github.com/mjl-/sconf"
-	"github.com/mjl-/sherpa"
+	"xmjl.nl/bstore"
+	"xmjl.nl/sconf"
+	"xmjl.nl/sherpa"
 
 	"github.com/mjl-/mox/admin"
 	"github.com/mjl-/mox/config"
@@ -3538,8 +3538,7 @@ func cmdWebapi(c *cmd) {
 	t := reflect.TypeFor[webapi.Methods]()
 	methods := map[string]reflect.Type{}
 	var ml []string
-	for i := range t.NumMethod() {
-		mt := t.Method(i)
+	for mt := range t.Methods() {
 		methods[mt.Name] = mt.Type
 		ml = append(ml, mt.Name)
 	}

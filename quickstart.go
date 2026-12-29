@@ -27,7 +27,7 @@ import (
 
 	"golang.org/x/crypto/bcrypt"
 
-	"github.com/mjl-/sconf"
+	"xmjl.nl/sconf"
 
 	"github.com/mjl-/mox/admin"
 	"github.com/mjl-/mox/config"

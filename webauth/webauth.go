@@ -47,7 +47,7 @@ import (
 
 	"golang.org/x/text/unicode/norm"
 
-	"github.com/mjl-/sherpa"
+	"xmjl.nl/sherpa"
 
 	"github.com/mjl-/mox/metrics"
 	"github.com/mjl-/mox/mlog"

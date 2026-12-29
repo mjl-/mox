@@ -41,10 +41,10 @@ import (
 
 	"github.com/mjl-/adns"
 
-	"github.com/mjl-/bstore"
-	"github.com/mjl-/sherpa"
-	"github.com/mjl-/sherpadoc"
-	"github.com/mjl-/sherpaprom"
+	"xmjl.nl/bstore"
+	"xmjl.nl/sherpa"
+	"xmjl.nl/sherpadoc"
+	"xmjl.nl/sherpaprom"
 
 	"github.com/mjl-/mox/admin"
 	"github.com/mjl-/mox/config"
@@ -2045,6 +2045,14 @@ func (Admin) AccountSettingsSave(ctx context.Context, accountName string, maxOut
 	xcheckf(ctx, err, "saving account settings")
 }
 
+// AccountWebhookPolicySave saves the webhook request policy for an account.
+func (Admin) AccountWebhookPolicySave(ctx context.Context, accountName string, requestPolicy *config.RequestPolicy) {
+	err := admin.AccountSave(ctx, accountName, func(acc *config.Account) {
+		acc.WebhookPolicy = requestPolicy
+	})
+	xcheckf(ctx, err, "saving account webhook policy")
+}
+
 // AccountLoginDisabledSave saves the LoginDisabled field of an account.
 func (Admin) AccountLoginDisabledSave(ctx context.Context, accountName string, loginDisabled string) {
 	log := pkglog.WithContext(ctx)
@@ -2094,10 +2102,14 @@ func (Admin) QueueHoldRuleList(ctx context.Context) []queue.HoldRule {
 // matching the hold rule will be marked "on hold".
 func (Admin) QueueHoldRuleAdd(ctx context.Context, hr queue.HoldRule) queue.HoldRule {
 	var err error
-	hr.SenderDomain, err = dns.ParseDomain(hr.SenderDomainStr)
-	xcheckuserf(ctx, err, "parsing sender domain %q", hr.SenderDomainStr)
-	hr.RecipientDomain, err = dns.ParseDomain(hr.RecipientDomainStr)
-	xcheckuserf(ctx, err, "parsing recipient domain %q", hr.RecipientDomainStr)
+	if hr.SenderDomainStr != "" {
+		hr.SenderDomain, err = dns.ParseDomain(hr.SenderDomainStr)
+		xcheckuserf(ctx, err, "parsing sender domain %q", hr.SenderDomainStr)
+	}
+	if hr.RecipientDomainStr != "" {
+		hr.RecipientDomain, err = dns.ParseDomain(hr.RecipientDomainStr)
+		xcheckuserf(ctx, err, "parsing recipient domain %q", hr.RecipientDomainStr)
+	}
 
 	log := pkglog.WithContext(ctx)
 	hr, err = queue.HoldRuleAdd(ctx, log, hr)

@@ -518,7 +518,7 @@ func (c *Conn) UIDCopy(uidSet string, destMailbox string) (resp Response, rerr e
 // preferred.
 func (c *Conn) MSNSearch(seqSet string, criteria string) (resp Response, rerr error) {
 	defer c.recover(&rerr, &resp)
-	return c.transactf("seach %s %s", seqSet, criteria)
+	return c.transactf("search %s %s", seqSet, criteria)
 }
 
 // UIDSearch returns messages from the uid set in the selected/active mailbox that
@@ -529,7 +529,7 @@ func (c *Conn) MSNSearch(seqSet string, criteria string) (resp Response, rerr er
 // Required capability: "UIDPLUS" or "IMAP4rev2".
 func (c *Conn) UIDSearch(seqSet string, criteria string) (resp Response, rerr error) {
 	defer c.recover(&rerr, &resp)
-	return c.transactf("seach %s %s", seqSet, criteria)
+	return c.transactf("search %s %s", seqSet, criteria)
 }
 
 // MSNMove moves messages from the sequence set in the selected/active mailbox to

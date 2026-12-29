@@ -24,8 +24,6 @@ import (
 	_ "embed"
 	_ "net/http/pprof"
 
-	"golang.org/x/net/http2"
-
 	"github.com/prometheus/client_golang/prometheus"
 	"github.com/prometheus/client_golang/prometheus/promauto"
 	"github.com/prometheus/client_golang/prometheus/promhttp"
@@ -598,9 +596,8 @@ func Listen() {
 			srv := portServe[port]
 			for _, ip := range l.IPs {
 				// Since go1.27, the http.Server.TLSNextProto map is modified during
-				// http.Server.Serve instead of in http2.ConfigureServer. So clone it so it doesn't
-				// get modified concurrently when multiple listeners using the same config start
-				// serving.
+				// http.Server.Serve. So clone it so it doesn't get modified concurrently when
+				// multiple listeners using the same config start serving.
 				nextProto := maps.Clone(srv.NextProto)
 
 				listen1(ip, port, srv.TLSConfig, name, srv.Kinds, srv, nextProto)
@@ -1015,22 +1012,14 @@ func listen1(ip string, port int, tlsConfig *tls.Config, name string, kinds []st
 		TLSNextProto:      nextProto,
 	}
 
-	// Set server.Protocols with http2 enabled or http2 won't work with go1.27 with
-	// http2.ConfigureServer and non-nil server.TLSNextProto.
+	// By default, the Go 1.6 and above http.Server includes support for HTTP2.
+	// However, HTTP2 is negotiated via ALPN. Because we are configuring
+	// TLSNextProto above, we have to explicitly enable HTTP2.
 	if tlsConfig != nil {
 		var p http.Protocols
 		p.SetHTTP1(true)
 		p.SetHTTP2(true)
 		server.Protocols = &p
-	}
-
-	// By default, the Go 1.6 and above http.Server includes support for HTTP2.
-	// However, HTTP2 is negotiated via ALPN. Because we are configuring
-	// TLSNextProto above, we have to explicitly enable HTTP2 by importing http2
-	// and calling ConfigureServer.
-	err = http2.ConfigureServer(server, nil)
-	if err != nil {
-		pkglog.Fatalx("https: unable to configure http2", err)
 	}
 
 	serve := func() {

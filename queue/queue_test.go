@@ -23,7 +23,7 @@ import (
 	"time"
 
 	"github.com/mjl-/adns"
-	"github.com/mjl-/bstore"
+	"xmjl.nl/bstore"
 
 	"github.com/mjl-/mox/dns"
 	"github.com/mjl-/mox/mlog"

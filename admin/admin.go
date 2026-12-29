@@ -121,6 +121,7 @@ func MakeAccountConfig(addr smtp.Address) config.Account {
 			},
 		},
 		NoCustomPassword: true,
+		WebhookPolicy:    &config.RequestPolicy{BlockLoopback: true, BlockPrivate: true},
 	}
 	account.AutomaticJunkFlags.Enabled = true
 	account.AutomaticJunkFlags.JunkMailboxRegexp = "^(junk|spam)"

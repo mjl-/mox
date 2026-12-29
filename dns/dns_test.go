@@ -31,6 +31,14 @@ func TestParseDomain(t *testing.T) {
 	test(false, "ℂᵤⓇℒ。𝐒🄴", Domain{"curl.se", ""}, nil) // https://daniel.haxx.se/blog/2022/12/14/idn-is-crazy/
 	test(false, "xmox.nl.", Domain{}, errTrailingDot)
 
+	// Empty string and names with empty labels must be rejected. idna accepts them.
+	test(false, "", Domain{}, errEmpty)
+	test(false, "a..b", Domain{}, errEmptyLabel)
+	test(false, ".example.com", Domain{}, errEmptyLabel)
+	test(false, "a...b", Domain{}, errEmptyLabel)
+	test(true, "", Domain{}, errEmpty)
+	test(true, "a..b", Domain{}, errEmptyLabel)
+
 	test(false, "_underscore.xmox.nl", Domain{}, errIDNA)
 	test(true, "_underscore.xmox.NL", Domain{ASCII: "_underscore.xmox.nl"}, nil)
 	test(true, "_underscore.☺.xmox.nl", Domain{}, errUnderscore)

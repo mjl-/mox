@@ -110,20 +110,41 @@ func (xc *Composer) HeaderAddrs(k string, l []NameAddress) {
 
 // Subject writes a subject message header.
 func (xc *Composer) Subject(subject string) {
+	// White space between adjacent encoded-words is ignored when decoding, so
+	// consecutive non-ascii words are encoded together, including the spaces between
+	// them. ../rfc/2047:512
+	l := strings.Split(subject, " ")
+	var words []string
+	for i := 0; i < len(l); i++ {
+		if xc.SMTPUTF8 || isASCII(l[i]) {
+			words = append(words, l[i])
+			continue
+		}
+		j := i + 1
+		for j < len(l) && (l[j] == "" || !isASCII(l[j])) {
+			j++
+		}
+		for l[j-1] == "" {
+			j--
+		}
+		// The encoder splits long text into multiple encoded-words, separated by a space.
+		words = append(words, strings.Split(mime.QEncoding.Encode("utf-8", strings.Join(l[i:j], " ")), " ")...)
+		i = j - 1
+	}
+
 	var subjectValue strings.Builder
 	subjectLineLen := len("Subject: ")
 	subjectWord := false
-	for i, word := range strings.Split(subject, " ") {
-		if !xc.SMTPUTF8 && !isASCII(word) {
-			word = mime.QEncoding.Encode("utf-8", word)
-		}
+	for i, word := range words {
 		if i > 0 {
+			// Fold by putting the line break before the space: unfolding only removes the
+			// CRLF, so we must not add white space. ../rfc/5322:475
+			if subjectWord && subjectLineLen+1+len(word) > 77 {
+				subjectValue.WriteString("\r\n")
+				subjectLineLen = 0
+			}
 			subjectValue.WriteString(" ")
 			subjectLineLen++
-		}
-		if subjectWord && subjectLineLen+len(word) > 77 {
-			subjectValue.WriteString("\r\n\t")
-			subjectLineLen = 1
 		}
 		subjectValue.WriteString(word)
 		subjectLineLen += len(word)

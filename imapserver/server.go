@@ -64,8 +64,8 @@ import (
 	"github.com/prometheus/client_golang/prometheus"
 	"github.com/prometheus/client_golang/prometheus/promauto"
 
-	"github.com/mjl-/bstore"
 	"github.com/mjl-/flate"
+	"xmjl.nl/bstore"
 
 	"github.com/mjl-/mox/config"
 	"github.com/mjl-/mox/junk"
@@ -757,6 +757,10 @@ func (c *conn) xreadliteral(size int64, sync bool) []byte {
 
 var cleanClose struct{} // Sentinel value for panic/recover indicating clean close of connection.
 
+// connLogger is used for logging by new connections. If nil, the default mlog
+// logger is used. Set by tests to inspect log output.
+var connLogger *slog.Logger
+
 // serve handles a single IMAP connection on nc.
 //
 // If xtls is set, immediate TLS should be enabled on the connection, unless
@@ -796,7 +800,7 @@ func serve(listenerName string, cid int64, tlsConfig *tls.Config, nc net.Conn, x
 	}
 	var logmutex sync.Mutex
 	// Also see (and possibly update) c.logbg, for logging in a goroutine.
-	c.log = mlog.New("imapserver", nil).WithFunc(func() []slog.Attr {
+	c.log = mlog.New("imapserver", connLogger).WithFunc(func() []slog.Attr {
 		logmutex.Lock()
 		defer logmutex.Unlock()
 		now := time.Now()
@@ -1200,7 +1204,7 @@ func (c *conn) command() {
 		}()
 
 		logFields := []slog.Attr{
-			slog.String("cmd", c.cmd),
+			slog.String("cmd", cmdlow),
 			slog.Duration("duration", time.Since(c.cmdStart)),
 		}
 		c.cmd = ""
@@ -1231,9 +1235,6 @@ func (c *conn) command() {
 			panic(x)
 		}
 
-		var sxerr syntaxError
-		var uerr userError
-		var serr serverError
 		if isClosed(err) {
 			c.log.Infox("imap command ioerror", err, logFields...)
 			result = "ioerror"
@@ -1241,7 +1242,7 @@ func (c *conn) command() {
 				debug.PrintStack()
 			}
 			panic(err)
-		} else if errors.As(err, &sxerr) {
+		} else if sxerr, ok := errors.AsType[syntaxError](err); ok {
 			result = "badsyntax"
 			if c.ncmds == 0 {
 				// Other side is likely speaking something else than IMAP, send error message and
@@ -1250,8 +1251,17 @@ func (c *conn) command() {
 				c.xwritelinef("* BYE please try again speaking imap")
 				c.xbrokenf("not speaking imap (%w)", errIO)
 			}
-			c.log.Debugx("imap command syntax error", sxerr.err, logFields...)
-			c.log.Info("imap syntax error", slog.String("lastline", c.lastLine))
+			logErr := sxerr.err
+			lastLine := c.lastLine
+			if cmdlow == "login" || cmdlow == "authenticate" {
+				// LOGIN has the plain text password on its command line, AUTHENTICATE can
+				// have credentials in its initial response or in a continuation line. The
+				// error can include the remainder of the line, the message doesn't.
+				logErr = errors.New(sxerr.errmsg)
+				lastLine = "(not logged, may contain credentials)"
+			}
+			c.log.Debugx("imap command syntax error", logErr, logFields...)
+			c.log.Info("imap syntax error", slog.String("lastline", lastLine))
 			fatal := strings.HasSuffix(c.lastLine, "+}")
 			if fatal {
 				err := c.conn.SetWriteDeadline(time.Now().Add(5 * time.Second))
@@ -1269,12 +1279,12 @@ func (c *conn) command() {
 				c.xflush()
 				panic(fmt.Errorf("aborting connection after syntax error for command with non-sync literal: %w", errProtocol))
 			}
-		} else if errors.As(err, &serr) {
+		} else if _, ok := errors.AsType[serverError](err); ok {
 			result = "servererror"
 			c.log.Errorx("imap command server error", err, logFields...)
 			debug.PrintStack()
 			c.xbwriteresultf("%s NO %s %v", tag, cmd, err)
-		} else if errors.As(err, &uerr) {
+		} else if uerr, ok := errors.AsType[userError](err); ok {
 			result = "usererror"
 			c.log.Debugx("imap command user error", err, logFields...)
 			if uerr.code != "" {
@@ -5088,7 +5098,7 @@ func (c *conn) xmoveMessages(tx *bstore.Tx, q *bstore.Query[store.Message], expe
 
 		err = moxio.LinkOrCopy(c.log, dstPath, c.account.MessagePath(nm.ID), nil, false)
 		xcheckf(err, "duplicating message in old mailbox for current sessions")
-		newIDs = append(newIDs, nm.ID)
+		newIDs = append(newIDs, om.ID)
 		// We don't sync the directory. In case of a crash and files disappearing, the
 		// eraser will simply not find the file at next startup.
 

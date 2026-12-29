@@ -24,10 +24,10 @@ import (
 
 	_ "embed"
 
-	"github.com/mjl-/bstore"
-	"github.com/mjl-/sherpa"
-	"github.com/mjl-/sherpadoc"
-	"github.com/mjl-/sherpaprom"
+	"xmjl.nl/bstore"
+	"xmjl.nl/sherpa"
+	"xmjl.nl/sherpadoc"
+	"xmjl.nl/sherpaprom"
 
 	"github.com/mjl-/mox/admin"
 	"github.com/mjl-/mox/config"
@@ -589,6 +589,7 @@ func (Account) OutgoingWebhookSave(ctx context.Context, url, authorization strin
 // non-2xx HTTP status codes.
 func (Account) OutgoingWebhookTest(ctx context.Context, urlStr, authorization string, data webhook.Outgoing) (code int, response string, errmsg string) {
 	log := pkglog.WithContext(ctx)
+	reqInfo := ctx.Value(requestInfoCtxKey).(requestInfo)
 
 	xvalidURL(ctx, urlStr)
 	log.Debug("making webhook test call for outgoing message", slog.String("url", urlStr))
@@ -600,7 +601,7 @@ func (Account) OutgoingWebhookTest(ctx context.Context, urlStr, authorization st
 	err := enc.Encode(data)
 	xcheckf(ctx, err, "encoding outgoing webhook data")
 
-	code, response, err = queue.HookPost(ctx, log, 1, 1, urlStr, authorization, b.String())
+	code, response, err = queue.HookPost(ctx, log, 1, 1, urlStr, authorization, b.String(), reqInfo.AccountName)
 	if err != nil {
 		errmsg = err.Error()
 	}
@@ -636,6 +637,7 @@ func xvalidURL(ctx context.Context, s string) {
 // returns non-error regardless of HTTP status code.
 func (Account) IncomingWebhookTest(ctx context.Context, urlStr, authorization string, data webhook.Incoming) (code int, response string, errmsg string) {
 	log := pkglog.WithContext(ctx)
+	reqInfo := ctx.Value(requestInfoCtxKey).(requestInfo)
 
 	xvalidURL(ctx, urlStr)
 	log.Debug("making webhook test call for incoming message", slog.String("url", urlStr))
@@ -646,7 +648,7 @@ func (Account) IncomingWebhookTest(ctx context.Context, urlStr, authorization st
 	enc.SetIndent("", "\t")
 	err := enc.Encode(data)
 	xcheckf(ctx, err, "encoding incoming webhook data")
-	code, response, err = queue.HookPost(ctx, log, 1, 1, urlStr, authorization, b.String())
+	code, response, err = queue.HookPost(ctx, log, 1, 1, urlStr, authorization, b.String(), reqInfo.AccountName)
 	if err != nil {
 		errmsg = err.Error()
 	}

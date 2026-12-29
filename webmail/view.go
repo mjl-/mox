@@ -21,8 +21,8 @@ import (
 	"sync"
 	"time"
 
-	"github.com/mjl-/bstore"
-	"github.com/mjl-/sherpa"
+	"xmjl.nl/bstore"
+	"xmjl.nl/sherpa"
 
 	"github.com/mjl-/mox/dns"
 	"github.com/mjl-/mox/message"

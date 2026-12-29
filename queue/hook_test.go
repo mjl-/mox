@@ -2,17 +2,20 @@ package queue
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"net/netip"
 	"slices"
 	"strings"
 	"testing"
 	"time"
 
-	"github.com/mjl-/bstore"
+	"xmjl.nl/bstore"
 
+	"github.com/mjl-/mox/config"
 	"github.com/mjl-/mox/dsn"
 	"github.com/mjl-/mox/message"
 	"github.com/mjl-/mox/smtp"
@@ -682,4 +685,77 @@ func TestHookListFilterSort(t *testing.T) {
 	lr, err = HookRetiredList(ctxbg, allretiredfilters, HookRetiredSort{})
 	tcheck(t, err, "list single")
 	tcompare(t, lr, []HookRetired{hrlrev[0]})
+}
+
+func TestHookDialControl(t *testing.T) {
+	ctx := context.WithValue(t.Context(), requestPolicyKey, (*config.RequestPolicy)(nil))
+
+	checkAllow := func(addr string, p *config.RequestPolicy) {
+		ctx = context.WithValue(t.Context(), requestPolicyKey, p)
+		if err := hookDialControlContext(ctx, "tcp", addr, nil); err != nil {
+			t.Helper()
+			t.Errorf("dial to %s blocked: %v", addr, err)
+		}
+	}
+	checkBlock := func(addr string, p *config.RequestPolicy) {
+		ctx = context.WithValue(t.Context(), requestPolicyKey, p)
+		if err := hookDialControlContext(ctx, "tcp", addr, nil); err == nil {
+			t.Helper()
+			t.Errorf("dial to %s allowed, expected block", addr)
+		}
+	}
+
+	// Link-local and multicast addresses are always blocked.
+	checkBlock("169.254.169.254:80", nil)
+	checkBlock("[fe80::1]:80", nil)
+	checkBlock("[fd00:ec2::254]:80", nil)
+	checkBlock("0.0.0.0:80", nil)
+	checkBlock("[::]:80", nil)
+	checkBlock("[::ffff:169.254.169.254]:80", nil)
+	checkBlock("169.254.169.254:80", &config.RequestPolicy{})
+	checkBlock("[fe80::1]:80", &config.RequestPolicy{})
+	checkBlock("[fd00:ec2::254]:80", &config.RequestPolicy{})
+	checkBlock("0.0.0.0:80", &config.RequestPolicy{})
+	checkBlock("[::]:80", &config.RequestPolicy{})
+	checkBlock("[::ffff:169.254.169.254]:80", &config.RequestPolicy{})
+
+	// Without a policy, all IPs are allowed, including loopback and private.
+	checkAllow("127.0.0.1:8080", nil)
+	checkAllow("[::1]:8080", nil)
+	checkAllow("10.0.0.5:443", nil)
+	checkAllow("192.168.1.10:80", nil)
+	checkAllow("1.1.1.1:443", nil)
+	checkAllow("[2001:db8::1]:443", nil)
+
+	// Default for empty policy is to allow.
+	checkAllow("1.1.1.1:443", &config.RequestPolicy{})
+	checkAllow("[::2]:443", &config.RequestPolicy{})
+
+	// Block loopback IPs.
+	checkBlock("127.0.0.1:443", &config.RequestPolicy{BlockLoopback: true})
+	checkBlock("[::1]:443", &config.RequestPolicy{BlockLoopback: true})
+	checkAllow("127.0.0.1:443", &config.RequestPolicy{})
+	checkAllow("[::1]:443", &config.RequestPolicy{})
+
+	// Block private IPs.
+	checkBlock("10.0.0.1:443", &config.RequestPolicy{BlockPrivate: true})
+	checkBlock("[fc00::1]:443", &config.RequestPolicy{BlockPrivate: true})
+	checkAllow("10.0.0.1:443", &config.RequestPolicy{})
+	checkAllow("[fc00::1]:443", &config.RequestPolicy{})
+
+	// Match in blocklist is blocked.
+	checkBlock("1.1.1.1:443", &config.RequestPolicy{BlockPrefixes: []netip.Prefix{netip.MustParsePrefix("1.1.1.1/32")}})
+	checkBlock("[1234::1]:443", &config.RequestPolicy{BlockPrefixes: []netip.Prefix{netip.MustParsePrefix("1234::/16")}})
+	checkAllow("1.1.1.1:443", &config.RequestPolicy{})
+	checkAllow("[1234::1]:443", &config.RequestPolicy{})
+
+	// IP not in explicit allowlist is blocked.
+	checkBlock("2.2.2.2:443", &config.RequestPolicy{AllowPrefixes: []netip.Prefix{netip.MustParsePrefix("1.1.1.1/32")}})
+	checkBlock("[4321::1]:443", &config.RequestPolicy{AllowPrefixes: []netip.Prefix{netip.MustParsePrefix("1234::/16")}})
+	checkAllow("2.2.2.2:443", &config.RequestPolicy{})
+	checkAllow("[4321::1]:443", &config.RequestPolicy{})
+
+	// When both in allowlist and blocklist, we stil block.
+	checkBlock("1.1.1.1:443", &config.RequestPolicy{BlockPrefixes: []netip.Prefix{netip.MustParsePrefix("1.1.1.1/32")}, AllowPrefixes: []netip.Prefix{netip.MustParsePrefix("1.1.1.1/32")}})
+	checkBlock("[1234::1]:443", &config.RequestPolicy{BlockPrefixes: []netip.Prefix{netip.MustParsePrefix("1234::/16")}, AllowPrefixes: []netip.Prefix{netip.MustParsePrefix("1234::/16")}})
 }

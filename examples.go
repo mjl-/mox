@@ -10,7 +10,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/mjl-/sconf"
+	"xmjl.nl/sconf"
 
 	"github.com/mjl-/mox/config"
 	"github.com/mjl-/mox/mox-"

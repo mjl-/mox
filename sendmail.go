@@ -22,7 +22,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/mjl-/sconf"
+	"xmjl.nl/sconf"
 
 	"github.com/mjl-/mox/dns"
 	"github.com/mjl-/mox/message"

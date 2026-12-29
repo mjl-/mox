@@ -15,7 +15,7 @@ import (
 	"github.com/prometheus/client_golang/prometheus"
 	"github.com/prometheus/client_golang/prometheus/promauto"
 
-	"github.com/mjl-/bstore"
+	"xmjl.nl/bstore"
 
 	"github.com/mjl-/mox/dns"
 	"github.com/mjl-/mox/dsn"
@@ -70,13 +70,12 @@ func failMsgsTx(qlog mlog.Log, tx *bstore.Tx, msgs []*Msg, dialedIPs map[string]
 	m0 := msgs[0]
 
 	var smtpLines []string
-	var cerr smtpclient.Error
 	var permanent bool
 	var errmsg = err.Error()
 	var code int
 	var secodeOpt string
 	var event webhook.OutgoingEvent
-	if errors.As(err, &cerr) {
+	if cerr, ok := errors.AsType[smtpclient.Error](err); ok {
 		if cerr.Line != "" {
 			smtpLines = append([]string{cerr.Line}, cerr.MoreLines...)
 		}
