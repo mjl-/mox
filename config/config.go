@@ -443,6 +443,8 @@ type RequestPolicy struct {
 }
 
 type Account struct {
+	SearchFoldLatin bool `sconf:"optional" sconf-doc:"Ignore Latin diacritics in IMAP and webmail text searches. Disabled by default. Applies equally to search terms, message bodies and decoded headers, including negative searches. For example, Příliš/Prilis, München/Munchen, Straße/Strasse and Łódź/Lodz match. Uses Unicode canonical decomposition for Latin accents, plus ß to ss and stroked Ł/Ø/Đ/Ħ/Ŧ and dotless ı to l/o/d/h/t/i. Other scripts are unchanged except for normal case-insensitive matching. Does not equate German ae/oe/ue with ä/ö/ü. Original messages are unchanged; existing mail is searchable immediately without reindexing. Reloads with domains.conf."`
+
 	OutgoingWebhook          *OutgoingWebhook `sconf:"optional" sconf-doc:"Webhooks for events about outgoing deliveries."`
 	IncomingWebhook          *IncomingWebhook `sconf:"optional" sconf-doc:"Webhooks for events about incoming deliveries over SMTP."`
 	WebhookPolicy            *RequestPolicy   `sconf:"optional" sconf-doc:"Policy for outgoing connections for webhooks for this account. For blocking access to internal networks. If no policy is set, all outgoing connections are allowed. Requests to link-local and multicast IPs are always blocked."`
