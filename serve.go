@@ -2,6 +2,7 @@ package main
 
 import (
 	"fmt"
+	"log/slog"
 	"os"
 	"time"
 
@@ -13,6 +14,8 @@ import (
 	"github.com/mjl-/mox/mox-"
 	"github.com/mjl-/mox/mtastsdb"
 	"github.com/mjl-/mox/queue"
+	"github.com/mjl-/mox/reportbounce"
+	"github.com/mjl-/mox/smtp"
 	"github.com/mjl-/mox/smtpserver"
 	"github.com/mjl-/mox/store"
 	"github.com/mjl-/mox/tlsrptdb"
@@ -80,6 +83,11 @@ func start(mtastsdbRefresher, sendDMARCReports, sendTLSReports, skipForkExec boo
 
 	if err := dmarcdb.Init(); err != nil {
 		return fmt.Errorf("dmarcdb init: %s", err)
+	}
+
+	queue.ReportRejected = func(log mlog.Log, rcpt smtp.Path, errmsg string) {
+		err := reportbounce.Suppress(mox.Context, log, rcpt, "delivery rejected: "+errmsg)
+		log.Check(err, "suppressing reports to rejecting reporting address", slog.Any("address", rcpt))
 	}
 
 	if err := store.Init(mox.Context); err != nil {

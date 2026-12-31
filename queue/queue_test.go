@@ -1495,3 +1495,81 @@ func fakeCert(t *testing.T, name string, expired bool) tls.Certificate {
 	}
 	return c
 }
+
+// A permanent SMTP rejection of an outgoing DMARC report calls ReportRejected
+// with the reporting address. Temporary failures and regular messages don't.
+func TestReportRejected(t *testing.T) {
+	_, cleanup := setup(t)
+	defer cleanup()
+
+	var rejected []string
+	ReportRejected = func(log mlog.Log, rcpt smtp.Path, errmsg string) {
+		rejected = append(rejected, rcpt.String())
+	}
+	defer func() {
+		ReportRejected = nil
+	}()
+
+	addr, err := smtp.ParseAddress("dmarc@mox.example")
+	tcheck(t, err, "parse address")
+	path := addr.Path()
+
+	mf := prepareFile(t)
+	defer os.Remove(mf.Name())
+	defer mf.Close()
+
+	resolver := dns.MockResolver{
+		A:  map[string][]string{"mox.example.": {"127.0.0.1"}},
+		MX: map[string][]*net.MX{"mox.example.": {{Host: "mox.example", Pref: 10}}},
+	}
+
+	reject := func(code int, secode string) func(conn net.Conn) {
+		return func(conn net.Conn) {
+			br := bufio.NewReader(conn)
+			fmt.Fprintf(conn, "220 mail.mox.example\r\n")
+			br.ReadString('\n') // ehlo
+			fmt.Fprintf(conn, "250-mail.mox.example\r\n250 enhancedstatuscodes\r\n")
+			br.ReadString('\n') // mail
+			fmt.Fprintf(conn, "%d %s nok\r\n", code, secode)
+			br.ReadString('\n') // quit
+			fmt.Fprintf(conn, "250 ok\r\n")
+		}
+	}
+
+	try := func(isReport bool, handler func(conn net.Conn), exp []string) {
+		t.Helper()
+		rejected = nil
+
+		_, err := bstore.QueryDB[Msg](ctxbg, DB).Delete()
+		tcheck(t, err, "clearing queue")
+
+		qm := MakeMsg(path, path, false, false, int64(len(testmsg)), "<test@localhost>", nil, nil, time.Now(), "test")
+		qm.IsDMARCReport = isReport
+		qm.MaxAttempts = 5
+		err = Add(ctxbg, pkglog, "mjl", mf, qm)
+		tcheck(t, err, "add to queue")
+
+		server, client := net.Pipe()
+		defer server.Close()
+		smtpclient.DialHook = func(ctx context.Context, dialer smtpclient.Dialer, timeout time.Duration, addr string, laddr net.Addr) (net.Conn, error) {
+			go handler(server)
+			return client, nil
+		}
+		defer func() {
+			smtpclient.DialHook = nil
+		}()
+
+		n := launchWork(pkglog, resolver, map[string]struct{}{})
+		tcompare(t, n, 1)
+		select {
+		case <-time.After(5 * time.Second):
+			t.Fatalf("delivery didn't happen within 5s")
+		case <-deliveryResults:
+		}
+		tcompare(t, rejected, exp)
+	}
+
+	try(true, reject(550, "5.1.1"), []string{"dmarc@mox.example"})
+	try(true, reject(451, "4.3.0"), nil)
+	try(false, reject(550, "5.1.1"), nil)
+}
